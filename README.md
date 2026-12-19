@@ -1,14 +1,17 @@
 # autocraft-nix
 
 [AutoCraft](https://github.com/storytold/autocraft) on Nix: the server and the Task Runner, each
-as a package and a NixOS module. Upstream is a pinned non-flake input. Nix-specific changes live here, in [patches/](patches/README.md), and
-never in a fork.
+as a package and a NixOS module, and [Craft Repo Status](https://github.com/storytold/craft-repo-status-app)
+as a web page. Each upstream is a pinned non-flake input. Nix-specific changes live here, in
+[patches/](patches/README.md), and never in a fork.
 
 ```sh
 nix build .#autocraft                          # bin/autocraft-server, the tree under lib/autocraft
 nix build .#autocraft-task-runner              # bin/autocraft, the Task Runner
 nix build .#checks.x86_64-linux.vm             # the server module in a VM, offline
 nix build .#checks.x86_64-linux.task-runner    # a Task Runner answering that server's call
+nix build .#craft-repo-status                  # bin/craft-fetch, bin/pr-fetch, share/craft-repo-status/ui
+nix build .#checks.x86_64-linux.repo-status    # the repo status page in a VM, offline
 ```
 
 ## The package (`pkgs/autocraft`)
@@ -120,6 +123,47 @@ directory, `~/.ssh`, or other files of the user.
 Do not run upstream's `autocraft service install`, `setup` or `update` on top of the module:
 they write a unit and a runner of their own.
 
+## Repo status (`nixosModules.repo-status`, `services.craft-repo-status`)
+
+Upstream Craft Repo Status is a macOS-first Tauri tray app: a dashboard of GitHub repos'
+releases, downloads, activity and urgent issues (Downloads), and of every open PR graded by
+CI, reviews, mergeability and CodeRabbit (PRs). It has nothing to do with AutoCraft beyond
+the name. Here it runs headless, as a read-only web page:
+
+- `packages.craft-repo-status` builds only the two fetchers (`craft-fetch`, `pr-fetch`)
+  and the UI (TypeScript compiled by `tsc`, no bundler). Neither the tray app nor the
+  Claude summaries are built. The UI's own tests and the four headless crates' tests run
+  in the build.
+- In a plain browser the UI reads `dev-snapshot.json` and `dev-data.json` beside it
+  (upstream's preview mode). `static.css` hides the window's own controls.
+- `services.craft-repo-status` runs `craft-repo-status-fetch.service` every
+  `intervalMinutes` (60). It runs `craft-fetch --snapshot` and `pr-fetch --all --dump`
+  and publishes each file whole. nginx serves the page on `listen` (127.0.0.1:3006).
+  `meta.json` (who is first party) comes from the Nix config.
+- A repo that fails is logged and the rest are still published. The run then fails, so it
+  shows in systemd.
+- The token comes from `tokenFile` (LoadCredential). Use a fine-grained token with
+  read-only Contents, Issues, Pull requests and Metadata. Each run costs about 7 GraphQL
+  points per repo, plus about 4 per first-party repo, from the token owner's 5000 an hour.
+
+```nix
+imports = [ autocraft-nix.nixosModules.repo-status ];
+services.craft-repo-status = {
+  enable = true;
+  repos = [ "Avunu/nixos-cluster-orchestration" "Avunu/autocraft-nix" ];
+  firstPartyOwners = [ "Avunu" ];            # null: every owner in repos
+  categories."Avunu/nixos-cluster-orchestration" = "library";
+  tokenFile = "/run/secrets/github-token";
+};
+```
+
+The page shows private repos' issue and PR titles to whoever reaches it. Put it behind
+Cloudflare Access, or keep it on loopback or a VPN.
+
+Three carried patches (`patches/craft-repo-status/`, see [patches/](patches/README.md)):
+repo categories come from the config, the UI learns the first-party owners from the config,
+and `pr-fetch --all` keeps going past a failing repo.
+
 ## Status
 
 - [x] Spike 1: the package builds and the dashboard serves. Checked against a scratch
@@ -155,3 +199,15 @@ they write a unit and a runner of their own.
 - [x] The sandbox with a real Claude Code (nixpkgs/llm-agents' `claude-code`) on a NixOS
   workstation: `claude --version` runs inside it. Not yet: a real call against a real
   server.
+- [x] `packages.craft-repo-status` against real GitHub, from a workstation with a user
+  token. `craft-fetch` and `pr-fetch --all` were run over three Avunu repos and
+  storytold/autocraft. The page was rendered in headless Chrome. It shows the configured
+  categories, tags only storytold/autocraft as third party, grades the Avunu PRs and says
+  Claude is off.
+- [x] `nixosModules.repo-status` and `checks.repo-status`, in a VM with no route to GitHub.
+  The VM checks the following:
+  - The fetch reads its token, records each repo's failure, publishes both files whole
+    (0640, the service's and nginx's), and fails.
+  - Only first-party repos are fetched for PRs.
+  - Categories reach the snapshot.
+  - nginx serves the page, the JSON, `meta.json` and its headers.

@@ -1,0 +1,202 @@
+From 199e765fb8e5421e64ab3f42384649be9659141f Mon Sep 17 00:00:00 2001
+From: Kevin Shenk <kevin@avu.nu>
+Date: Sat, 19 Dec 2026 13:35:34 -0500
+Subject: [PATCH 2/3] Send the configured first-party owners to the UI
+
+The backend reads [pr_review] first_party_owners, but the UI decided who is
+third party from its own FIRST_PARTY_OWNERS = ['storytold'], so with any other
+owner every repo was tagged 3P and hidden by the "3rd party" chip. get_meta
+now carries first_party_owners, and applying the meta sets the owners
+isThirdParty() uses; a meta without them keeps the default.
+
+In a plain browser, the stand-in get_meta also merges an optional meta.json,
+and the PR tab's status merges dev-data.json's optional "status", so a page
+served from snapshots can say who is first party and that Claude is off.
+---
+ crates/craft-status-app/src/lib.rs |  7 +++++++
+ ui/src/app.test.ts                 | 13 +++++++++++++
+ ui/src/app.ts                      |  3 ++-
+ ui/src/main.ts                     | 11 +++++++++--
+ ui/src/model.test.ts               |  8 +++++++-
+ ui/src/model.ts                    | 17 +++++++++++++----
+ 6 files changed, 51 insertions(+), 8 deletions(-)
+
+diff --git a/crates/craft-status-app/src/lib.rs b/crates/craft-status-app/src/lib.rs
+index 307a79a..07b10a7 100644
+--- a/crates/craft-status-app/src/lib.rs
++++ b/crates/craft-status-app/src/lib.rs
+@@ -97,6 +97,8 @@ struct Meta {
+     frequent_over: u64,
+     high_quality: u8,
+     table_headings: TableHeadings,
++    /// `[pr_review] first_party_owners`, lowercased: the UI tags anyone else `3P`.
++    first_party_owners: Vec<String>,
+ }
+ 
+ fn meta(app: &AppHandle) -> Meta {
+@@ -120,6 +122,11 @@ fn meta(app: &AppHandle) -> Meta {
+         frequent_over: pr_cfg.frequent_over,
+         high_quality: pr_cfg.high_quality,
+         table_headings: cfg.table_headings,
++        first_party_owners: pr_cfg
++            .first_party_owners
++            .iter()
++            .map(|o| o.to_lowercase())
++            .collect(),
+     }
+ }
+ 
+diff --git a/ui/src/app.test.ts b/ui/src/app.test.ts
+index bf437ac..d8f2adf 100644
+--- a/ui/src/app.test.ts
++++ b/ui/src/app.test.ts
+@@ -225,6 +225,19 @@ test('third-party repos are tagged 3P in the table', async () => {
+   assert.equal(tag('tangency-labs/theirs')?.getAttribute('title'), 'Third-party app (tangency-labs)');
+ });
+ 
++test('the config names who is first party', async () => {
++  const h = await setup({
++    meta: { first_party_owners: ['Avunu'] },
++    snap: snapshot([
++      repo('ours', {}, { repo: 'avunu/ours' }),
++      repo('theirs', {}, { repo: 'storytold/theirs' }),
++    ]),
++  });
++  const tag = (repo: string) => h.doc.querySelector(`tr[data-repo="${repo}"] .third-party`);
++  assert.equal(tag('avunu/ours'), null);
++  assert.equal(tag('storytold/theirs')?.textContent, '3P');
++});
++
+ test('clicking a row, or barely moving it, opens its repo on the PR tab', async () => {
+   const h = await setup();
+   const row = h.row('alpha');
+diff --git a/ui/src/app.ts b/ui/src/app.ts
+index 8b89961..7fd17e6 100644
+--- a/ui/src/app.ts
++++ b/ui/src/app.ts
+@@ -5,7 +5,7 @@
+ import {
+   downloadRows, ALL_TIME, COLUMNS, RECENT, WINDOWS, MANUAL, windowById, value, orderedEntries, nextSort, dropIndex,
+   freshness, ago, formatRate, formatRatio, totals, tokenStatus, isRefreshing, isThirdParty,
+-  REPO_KINDS, isRepoHidden, toggleKind, manualOrder, reorderVisible,
++  REPO_KINDS, isRepoHidden, toggleKind, manualOrder, reorderVisible, setFirstPartyOwners,
+ } from './model.ts';
+ import type { BuildMode, DownloadRow, Column, Meta, RepoEntry, Snapshot, Sort } from './model.ts';
+ import { startPrs } from './pr-app.ts';
+@@ -409,6 +409,7 @@ export function start(api: Api, prRoute?: Route): () => void {
+ 
+   function applyMeta(m: Meta | null): void {
+     state.meta = m ?? {};
++    setFirstPartyOwners(state.meta.first_party_owners);
+     document.documentElement.style.setProperty('--opacity', String(state.meta.opacity ?? 0.96));
+     $('pin').setAttribute('aria-pressed', String(!!state.meta.always_on_top));
+     const mac = navigator.platform.toLowerCase().includes('mac');
+diff --git a/ui/src/main.ts b/ui/src/main.ts
+index d14a7a8..fec4aee 100644
+--- a/ui/src/main.ts
++++ b/ui/src/main.ts
+@@ -1,6 +1,8 @@
+ // Entry point. Inside Tauri the UI talks to the Rust side; in a plain browser it
+ // loads ./dev-snapshot.json (`make snapshot`) and ./dev-data.json (`make dump`), so
+-// the UI can be iterated on without the app.
++// the UI can be iterated on without the app, or served as a read-only page. An
++// optional ./meta.json overrides the browser's `get_meta`, and dev-data.json's
++// optional `status` the PR tab's footer.
+ 
+ import { start } from './app.ts';
+ import type { Api } from './app.ts';
+@@ -13,6 +15,7 @@ interface DevData {
+   icons: Record<string, string>;
+   repos: Record<string, unknown>;
+   prs: Record<string, unknown>;
++  status?: Record<string, unknown>;
+ }
+ 
+ const TAURI = window.__TAURI__;
+@@ -32,7 +35,10 @@ const api: Api = TAURI
+       async invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+         const answer = (v: unknown): T => v as T;
+         if (cmd === 'get_snapshot') return (await fetch('dev-snapshot.json')).json() as Promise<T>;
+-        if (cmd === 'get_meta') return answer({ opacity: 0.96, always_on_top: false, shortcut: 'CmdOrCtrl+Shift+G', high_quality: 75 });
++        if (cmd === 'get_meta') {
++          const meta = await fetch('meta.json').then((r) => (r.ok ? r.json() as Promise<object> : {})).catch(() => ({}));
++          return answer({ opacity: 0.96, always_on_top: false, shortcut: 'CmdOrCtrl+Shift+G', high_quality: 75, ...meta });
++        }
+         if (cmd === 'open_url') window.open(String(args?.url), '_blank');
+         if (!['get_pr_overview', 'get_pr_queue', 'get_pr_repo', 'get_pr'].includes(cmd)) return answer(null);
+         const d = await devData();
+@@ -45,6 +51,7 @@ const api: Api = TAURI
+               points_last_hour: 0, max_points_per_hour: 2500, backlog: 0, histories_pending: 0, poll_secs: 1800,
+               stale_after_secs: 0, token_rejected: false,
+               claude: { enabled: true, available: true, model: 'preview', spent_today: 0, max_usd_per_day: 5, runs_last_hour: 0, max_runs_per_hour: 12 },
++              ...d.status,
+             },
+           });
+         }
+diff --git a/ui/src/model.test.ts b/ui/src/model.test.ts
+index 6d0cd39..c23a026 100644
+--- a/ui/src/model.test.ts
++++ b/ui/src/model.test.ts
+@@ -2,7 +2,7 @@ import { test } from 'node:test';
+ import assert from 'node:assert/strict';
+ import {
+   downloadRows, sortEntries, manualOrder, orderedEntries, nextSort, dropIndex, MANUAL, versionKey, freshness, isStale, ago, compact, formatRate, buildRate, tokenStatus, prBacklog, formatRatio,
+-  totals, isRefreshing, isThirdParty, isRepoHidden, toggleKind, reorderVisible, defaultDir, value, windowById, WINDOWS, COLUMNS, COLUMN,
++  totals, isRefreshing, isThirdParty, setFirstPartyOwners, isRepoHidden, toggleKind, reorderVisible, defaultDir, value, windowById, WINDOWS, COLUMNS, COLUMN,
+ } from './model.ts';
+ import type { Activity, RepoEntry, RepoStats, UrgentIssue } from './model.ts';
+ 
+@@ -288,6 +288,12 @@ test('repos outside our org are third party', () => {
+   assert.equal(isThirdParty('storytold/photocraft'), false);
+   assert.equal(isThirdParty('Storytold/photocraft'), false, 'owners ignore case');
+   assert.equal(isThirdParty('tangency-labs/solidcraft'), true);
++  setFirstPartyOwners(['Avunu', 'tangency-labs']);
++  assert.equal(isThirdParty('avunu/x'), false, 'set owners ignore case too');
++  assert.equal(isThirdParty('tangency-labs/solidcraft'), false);
++  assert.equal(isThirdParty('storytold/photocraft'), true);
++  setFirstPartyOwners(undefined);
++  assert.equal(isThirdParty('storytold/photocraft'), false, 'unset is the default again');
+ });
+ 
+ test('the toggles hide a repo by any kind it is', () => {
+diff --git a/ui/src/model.ts b/ui/src/model.ts
+index 6e98abb..f74480f 100644
+--- a/ui/src/model.ts
++++ b/ui/src/model.ts
+@@ -144,6 +144,8 @@ export interface Meta {
+   frequent_over?: number;
+   high_quality?: number;
+   table_headings?: { downloads: HeadingDirection; prs: HeadingDirection };
++  /** `[pr_review] first_party_owners`; anyone else's repos are third party. */
++  first_party_owners?: string[];
+ }
+ 
+ export type HeadingDirection = 'horizontal' | 'vertical';
+@@ -387,13 +389,20 @@ export function dropIndex(mids: readonly number[], y: number): number {
+ 
+ // ───────────────────────────── ownership ─────────────────────────────
+ 
+-/** GitHub owners whose repos are our own apps; anything else is third party. */
+-export const FIRST_PARTY_OWNERS: readonly string[] = ['storytold'];
++/** The config's default first-party owners, until `get_meta` says otherwise. */
++export const DEFAULT_FIRST_PARTY_OWNERS: readonly string[] = ['storytold'];
+ 
+-/** `owner/name` belongs to someone outside FIRST_PARTY_OWNERS. */
++let firstPartyOwners: readonly string[] = DEFAULT_FIRST_PARTY_OWNERS;
++
++/** GitHub owners whose repos are our own (`Meta.first_party_owners`); unset keeps the default. */
++export function setFirstPartyOwners(owners: readonly string[] | undefined): void {
++  firstPartyOwners = owners ? owners.map((o) => o.toLowerCase()) : DEFAULT_FIRST_PARTY_OWNERS;
++}
++
++/** `owner/name` belongs to someone outside the first-party owners. */
+ export function isThirdParty(repo: string): boolean {
+   const owner = repo.split('/')[0]?.toLowerCase() ?? '';
+-  return !FIRST_PARTY_OWNERS.includes(owner);
++  return !firstPartyOwners.includes(owner);
+ }
+ 
+ // ───────────────────────────── which repos show ─────────────────────────────
+-- 
+2.56.1
+

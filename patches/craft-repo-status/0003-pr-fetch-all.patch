@@ -1,0 +1,122 @@
+From 31dfdc77b4c07cb78fe36cf917aa6bf932eecebd Mon Sep 17 00:00:00 2001
+From: Kevin Shenk <kevin@avu.nu>
+Date: Sat, 19 Dec 2026 13:36:18 -0500
+Subject: [PATCH 3/3] pr-fetch: --all, and keep going past a repo that fails
+
+pr-fetch fetched only the repos named on its command line and stopped at the
+first error, so a dump of many repos needed every one to succeed. --all
+fetches every repo the PR tab watches. A repo that fails is reported and the
+others are still fetched and dumped, with exit status 1 at the end; a repo
+the token can't see is noted as not accessible, as craft-fetch does.
+---
+ crates/pr-github/src/bin/pr-fetch.rs | 40 ++++++++++++++++++++++------
+ 1 file changed, 32 insertions(+), 8 deletions(-)
+
+diff --git a/crates/pr-github/src/bin/pr-fetch.rs b/crates/pr-github/src/bin/pr-fetch.rs
+index a6da51b..d8e93d4 100644
+--- a/crates/pr-github/src/bin/pr-fetch.rs
++++ b/crates/pr-github/src/bin/pr-fetch.rs
+@@ -2,8 +2,12 @@
+ //! write `ui/dev-data.json` for `make preview`.
+ //!
+ //!     pr-fetch storytold/figcraft [--details N] [--dump ui/dev-data.json]
++//!     pr-fetch --all [--details N] [--dump PATH]
+ //!
+-//! With no repo it reads what's already cached and fetches nothing.
++//! With no repo it reads what's already cached and fetches nothing. `--all`
++//! fetches every repo the PR tab watches. A repo that fails is reported and the
++//! rest are still fetched and dumped; the exit status is then 1. A repo the
++//! token can't see is only noted.
+ 
+ use std::collections::BTreeMap;
+ 
+@@ -11,26 +15,35 @@ use chrono::Utc;
+ use pr_core::schedule::detail_priority;
+ use pr_core::store::{refresh_groups, Store};
+ use pr_core::{views, Config, DetailRef, StatusFacts};
+-use pr_github::{resolve_token, GitHub};
++use pr_github::{resolve_token, Error, GitHub};
+ use serde_json::{json, Value};
+ 
+ const BATCH: usize = 25;
+ 
+ fn main() {
+     let mut repos = Vec::new();
++    let mut all = false;
+     let mut details = 0usize;
+     let mut dump = None;
+     let mut args = std::env::args().skip(1);
+     while let Some(a) = args.next() {
+         match a.as_str() {
++            "--all" => all = true,
+             "--details" => details = args.next().and_then(|n| n.parse().ok()).unwrap_or(25),
+             "--dump" => dump = args.next(),
+             _ => repos.push(a),
+         }
+     }
+-    if let Err(e) = run(&repos, details, dump.as_deref()) {
+-        eprintln!("error: {e}");
+-        std::process::exit(1);
++    match run(&repos, all, details, dump.as_deref()) {
++        Ok(0) => {}
++        Ok(failed) => {
++            eprintln!("{failed} repo(s) failed");
++            std::process::exit(1);
++        }
++        Err(e) => {
++            eprintln!("error: {e}");
++            std::process::exit(1);
++        }
+     }
+ }
+ 
+@@ -83,11 +96,13 @@ fn fetch_repo(
+     Ok(())
+ }
+ 
++/// Fetches, prints and dumps; how many repos failed to fetch.
+ fn run(
+     fetch: &[String],
++    all: bool,
+     details: usize,
+     dump: Option<&str>,
+-) -> Result<(), Box<dyn std::error::Error>> {
++) -> Result<usize, Box<dyn std::error::Error>> {
+     let cfg = Config::load()?;
+     let shared_path = craft_core::Config::path()?;
+     let shared = craft_core::Config::load_from(&shared_path).unwrap_or_default();
+@@ -100,6 +115,8 @@ fn run(
+         .map(|snap| StatusFacts::of(&snap))
+         .unwrap_or_default();
+ 
++    let fetch = if all { &watched[..] } else { fetch };
++    let mut failed = 0;
+     if !fetch.is_empty() {
+         let gh = GitHub::new(
+             resolve_token(&shared.github_token)?.value,
+@@ -107,7 +124,14 @@ fn run(
+         )?;
+         for repo in fetch {
+             let _lease = shared_cache.lease(std::time::Duration::from_secs(180));
+-            fetch_repo(&gh, &mut store, repo, details)?;
++            if let Err(e) = fetch_repo(&gh, &mut store, repo, details) {
++                if matches!(e.downcast_ref::<Error>(), Some(Error::NotFound)) {
++                    println!("{repo}: not accessible");
++                } else {
++                    eprintln!("{repo}: {e}");
++                    failed += 1;
++                }
++            }
+         }
+     }
+ 
+@@ -162,5 +186,5 @@ fn run(
+         std::fs::write(path, serde_json::to_string(&out)?)?;
+         println!("wrote {path}");
+     }
+-    Ok(())
++    Ok(failed)
+ }
+-- 
+2.56.1
+

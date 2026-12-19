@@ -17,6 +17,23 @@
         "type": "github"
       }
     },
+    "craft-repo-status-app": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797557108,
+        "narHash": "sha256-ofJTlAwtf56wFXoxgef8mz8Yu325dsy3VLf0NeVVfFY=",
+        "owner": "storytold",
+        "repo": "craft-repo-status-app",
+        "rev": "f78fe9af341589544e9319284758e2815cd17802",
+        "type": "github"
+      },
+      "original": {
+        "owner": "storytold",
+        "repo": "craft-repo-status-app",
+        "rev": "f78fe9af341589544e9319284758e2815cd17802",
+        "type": "github"
+      }
+    },
     "flake-parts": {
       "inputs": {
         "nixpkgs-lib": [
@@ -96,6 +113,7 @@
     "root": {
       "inputs": {
         "autocraft": "autocraft",
+        "craft-repo-status-app": "craft-repo-status-app",
         "flake-parts": "flake-parts",
         "nix-devops": "nix-devops",
         "nixpkgs": "nixpkgs",

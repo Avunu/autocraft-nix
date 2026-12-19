@@ -1,0 +1,181 @@
+From 72287eda954b809695c7e2da80b1bfba11a06bb3 Mon Sep 17 00:00:00 2001
+From: Kevin Shenk <kevin@avu.nu>
+Date: Sat, 19 Dec 2026 13:34:03 -0500
+Subject: [PATCH 1/3] Read repo categories from the config file
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The Type column and the kind chips come from DEFAULT_REPOS, so a repo the
+app doesn't ship with is always "—" and no chip can hide it. A new
+[categories] table in ~/.craft_status_config.toml maps "owner/name" (or a
+URL) to app, library, assets, ci or tooling. Loading the config makes it the
+table category_of() reads first, before DEFAULT_REPOS, so it also corrects a
+default. With no [categories] nothing changes.
+---
+ README.md                         |  5 +--
+ craft_status_config.template.toml |  9 ++++-
+ crates/craft-core/src/config.rs   | 57 ++++++++++++++++++++++++++++---
+ 3 files changed, 64 insertions(+), 7 deletions(-)
+
+diff --git a/README.md b/README.md
+index cab2e6e..d51d503 100644
+--- a/README.md
++++ b/README.md
+@@ -42,8 +42,9 @@ show. The choice is remembered.
+ ## Downloads
+ 
+ The default list covers the apps and also libraries, assets, CI and tooling repos.
+-The **Type** column says which is which (`DEFAULT_REPOS` in
+-`crates/craft-core/src/config.rs`); any repo not named there shows `—`.
++The **Type** column says which is which: the config file's `[categories]`, then
++`DEFAULT_REPOS` in `crates/craft-core/src/config.rs`; any repo named in neither
++shows `—`.
+ 
+ Every column sorts. Click a header; click it again to reverse the order. Repos
+ with no data always sort last. Or drag rows into your own order (say, by
+diff --git a/craft_status_config.template.toml b/craft_status_config.template.toml
+index add9e23..2cdf064 100644
+--- a/craft_status_config.template.toml
++++ b/craft_status_config.template.toml
+@@ -3,7 +3,8 @@
+ # (window/tray/shortcut changes apply on the next poll or relaunch).
+ 
+ # Repositories to watch: "owner/name" or full GitHub URLs. The Type column comes
+-# from the app's own list of these repos; any other repo you add shows as "—".
++# from [categories] below, then the app's own list of these repos; any other repo
++# shows as "—".
+ repos = [
+   # Apps
+   "storytold/photocraft",
+@@ -53,6 +54,12 @@ stale_minutes = 60.0
+ # this file lives in your home directory, not in the repository.
+ github_token = ""
+ 
++# What each repo is, for the Type column and the kind chips: "app", "library",
++# "assets", "ci" or "tooling". These come before the app's own list, so they can
++# also change a repo it names.
++# [categories]
++# "owner/name" = "library"
++
+ [window]
+ width = 1340.0
+ height = 560.0
+diff --git a/crates/craft-core/src/config.rs b/crates/craft-core/src/config.rs
+index ee085d5..1355404 100644
+--- a/crates/craft-core/src/config.rs
++++ b/crates/craft-core/src/config.rs
+@@ -1,7 +1,9 @@
+ //! `~/.craft_status_config.toml` (created from a commented template on first
+ //! launch) and `~/.craft_status_state.toml` (remembered window geometry).
+ 
++use std::collections::BTreeMap;
+ use std::path::{Path, PathBuf};
++use std::sync::RwLock;
+ 
+ use serde::{Deserialize, Serialize};
+ 
+@@ -57,12 +59,19 @@ pub const DEFAULT_REPOS: &[(&str, RepoCategory)] = &[
+     ("storytold/craft-skills", RepoCategory::Tooling),
+ ];
+ 
+-/// What `repo` (`owner/name`, any case) is; [`RepoCategory::Other`] if unknown.
++/// The config file's `[categories]`, as last loaded: they come before [`DEFAULT_REPOS`].
++static CONFIGURED: RwLock<Vec<(String, RepoCategory)>> = RwLock::new(Vec::new());
++
++/// What `repo` (`owner/name`, any case) is: the config file's `[categories]` first,
++/// then [`DEFAULT_REPOS`]; [`RepoCategory::Other`] if neither names it.
+ pub fn category_of(repo: &str) -> RepoCategory {
+-    DEFAULT_REPOS
++    let configured = CONFIGURED.read().unwrap_or_else(|e| e.into_inner());
++    configured
+         .iter()
++        .map(|(name, category)| (name.as_str(), *category))
++        .chain(DEFAULT_REPOS.iter().copied())
+         .find(|(name, _)| name.eq_ignore_ascii_case(repo))
+-        .map_or(RepoCategory::Other, |(_, category)| *category)
++        .map_or(RepoCategory::Other, |(_, category)| category)
+ }
+ 
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+@@ -79,6 +88,9 @@ pub struct Config {
+     pub tray: TrayConfig,
+     pub shortcuts: Shortcuts,
+     pub table_headings: TableHeadings,
++    /// `owner/name` (or a URL) → what the repo is, for repos [`DEFAULT_REPOS`]
++    /// doesn't name or names differently. Read by [`category_of`] once loaded.
++    pub categories: BTreeMap<String, RepoCategory>,
+ }
+ 
+ /// Which way a table's column headings read.
+@@ -141,6 +153,7 @@ impl Default for Config {
+             tray: TrayConfig::default(),
+             shortcuts: Shortcuts::default(),
+             table_headings: TableHeadings::default(),
++            categories: BTreeMap::new(),
+         }
+     }
+ }
+@@ -213,15 +226,31 @@ impl Config {
+             }
+         }
+         c.repos = repos;
++        c.categories = std::mem::take(&mut c.categories)
++            .into_iter()
++            .filter_map(|(r, category)| Some((normalize_repo(&r)?, category)))
++            .collect();
+         Ok(c)
+     }
+ 
++    /// Reads the config and makes its `[categories]` the ones [`category_of`] uses.
+     pub fn load_from(path: &Path) -> Result<Config> {
+         let text = std::fs::read_to_string(path).map_err(|source| Error::Io {
+             path: path.display().to_string(),
+             source,
+         })?;
+-        Self::parse(&text)
++        let c = Self::parse(&text)?;
++        c.use_categories();
++        Ok(c)
++    }
++
++    /// Makes this config's `[categories]` the ones [`category_of`] uses.
++    pub fn use_categories(&self) {
++        *CONFIGURED.write().unwrap_or_else(|e| e.into_inner()) = self
++            .categories
++            .iter()
++            .map(|(r, category)| (r.clone(), *category))
++            .collect();
+     }
+ 
+     /// Load the config, writing the template first if there is none.
+@@ -315,6 +344,26 @@ mod tests {
+         assert_eq!(category_of("someone/else"), RepoCategory::Other);
+     }
+ 
++    #[test]
++    fn configured_categories_are_used_once_loaded() {
++        let c = Config::parse(
++            r#"[categories]
++"https://github.com/Avunu/Frappe-Thing" = "app"
++"avunu/nix-lib.git" = "library""#,
++        )
++        .unwrap();
++        assert_eq!(
++            c.categories.keys().collect::<Vec<_>>(),
++            ["Avunu/Frappe-Thing", "avunu/nix-lib"]
++        );
++        assert_eq!(category_of("avunu/frappe-thing"), RepoCategory::Other);
++        c.use_categories();
++        assert_eq!(category_of("avunu/frappe-thing"), RepoCategory::App);
++        assert_eq!(category_of("Avunu/Nix-Lib"), RepoCategory::Library);
++        assert_eq!(category_of("storytold/craft-fonts"), RepoCategory::Assets);
++        assert!(Config::parse("[categories]\n\"a/b\" = \"gadget\"").is_err());
++    }
++
+     #[test]
+     fn empty_file_is_defaults() {
+         assert_eq!(Config::parse("").unwrap(), Config::default());
+-- 
+2.56.1
+

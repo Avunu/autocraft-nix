@@ -1,5 +1,5 @@
 {
-  description = "AutoCraft on Nix: the backlog server and its Task Runner, as packages and NixOS modules";
+  description = "AutoCraft on Nix: the backlog server, its Task Runner and Craft Repo Status, as packages and NixOS modules";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -8,6 +8,12 @@
     # dependencies that run. Nix-specific changes are carried in patches/, not a fork.
     autocraft = {
       url = "github:storytold/autocraft/1f4e35e8346cc7ad3a3808530f25b167296e12c9";
+      flake = false;
+    };
+    # Craft Repo Status, for its fetchers and UI (packages.craft-repo-status); its carried
+    # patches are in patches/craft-repo-status/.
+    craft-repo-status-app = {
+      url = "github:storytold/craft-repo-status-app/f78fe9af341589544e9319284758e2815cd17802";
       flake = false;
     };
     flake-parts = {
@@ -50,6 +56,15 @@
               lib.mkDefault
                 self.packages.${pkgs.stdenv.hostPlatform.system}.autocraft-task-runner;
           };
+        # services.craft-repo-status: Craft Repo Status as a web page, fetched on a timer.
+        repo-status =
+          { lib, pkgs, ... }:
+          {
+            imports = [ ./modules/repo-status.nix ];
+            services.craft-repo-status.package =
+              lib.mkDefault
+                self.packages.${pkgs.stdenv.hostPlatform.system}.craft-repo-status;
+          };
         default = self.nixosModules.server;
       };
 
@@ -59,7 +74,7 @@
       perSystem =
         { pkgs, system, ... }:
         let
-          carriedPatches = import ./lib/patches.nix pkgs.lib;
+          carriedPatches = import ./lib/patches.nix pkgs.lib ./patches;
         in
         {
           packages = rec {
@@ -73,11 +88,16 @@
               upstream = inputs.autocraft;
               inherit carriedPatches;
             };
+            craft-repo-status = pkgs.callPackage ./pkgs/craft-repo-status {
+              upstream = inputs.craft-repo-status-app;
+              carriedPatches = import ./lib/patches.nix pkgs.lib ./patches/craft-repo-status;
+            };
             default = autocraft;
           };
           checks = {
             vm = import ./tests/vm.nix { inherit pkgs self system; };
             task-runner = import ./tests/task-runner.nix { inherit pkgs self system; };
+            repo-status = import ./tests/repo-status.nix { inherit pkgs self; };
           };
           formatter = pkgs.nixfmt;
         };
