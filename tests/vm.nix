@@ -15,18 +15,8 @@
 }:
 
 let
-  webhookSecret = "test-webhook-secret";
-  # The App's secrets, one file per field, as a secret manager hands them out.
-  secrets = pkgs.runCommand "autocraft-test-secrets" { nativeBuildInputs = [ pkgs.openssl ]; } ''
-    mkdir $out
-    openssl genrsa -out $out/github_app_private_key 2048
-    echo 0123456789abcdef0123456789abcdef0123456789abcdef > $out/session_key
-    echo 1 > $out/github_app_id
-    echo test-app > $out/github_app_slug
-    echo Iv1.testclient > $out/github_app_client_id
-    echo test-client-secret > $out/github_app_client_secret
-    echo ${webhookSecret} > $out/github_app_webhook_secret
-  '';
+  app = import ./lib/test-app.nix { inherit pkgs; };
+  inherit (app) webhookSecret;
 in
 pkgs.testers.runNixOSTest {
   name = "autocraft";
@@ -39,15 +29,7 @@ pkgs.testers.runNixOSTest {
     services.autocraft = {
       enable = true;
       baseUrl = "https://autocraft.example.test";
-      secretFiles = pkgs.lib.genAttrs [
-        "session_key"
-        "github_app_id"
-        "github_app_slug"
-        "github_app_private_key"
-        "github_app_client_id"
-        "github_app_client_secret"
-        "github_app_webhook_secret"
-      ] (f: "${secrets}/${f}");
+      inherit (app) secretFiles;
       homeOwner = "Avunu";
       operators = [ "alice" ];
       pipeline = "on";

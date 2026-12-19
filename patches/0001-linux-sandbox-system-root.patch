@@ -1,0 +1,147 @@
+From c07d480b8b9d425b5386d45aefcd1f4bfdc577bf Mon Sep 17 00:00:00 2001
+From: Kevin Shenk <kevin@avu.nu>
+Date: Sat, 19 Dec 2026 10:17:51 -0500
+Subject: [PATCH] Task Runner: run the Linux sandbox on systems without an FHS
+ /usr
+
+The bubblewrap sandboxes (claude, codex and setup's probe) mount the host's /usr,
+/etc/ssl and /etc/resolv.conf, and run /usr/bin/bwrap; the file tools' grep runs on
+the host with PATH=/usr/bin:/bin. On NixOS (and Guix) /usr is nearly empty and
+everything lives in the store, so the harness cannot start in the sandbox and grep
+is not found.
+
+Three environment variables, each defaulting to today's behaviour, name what to use
+instead:
+
+  AUTOCRAFT_RUNNER_BWRAP          bubblewrap's path (default /usr/bin/bwrap)
+  AUTOCRAFT_RUNNER_SANDBOX_USR    a host directory mounted read-only as the
+                                  sandbox's /usr (default /usr); its bin is also
+                                  the PATH of the host-side grep
+  AUTOCRAFT_RUNNER_SANDBOX_BINDS  host paths, separated by ':', each mounted
+                                  read-only at the same path (on NixOS:
+                                  /nix/store:/etc/static)
+
+The three sandbox builders share sandboxSystem(), so claude and codex run on the
+same system. The store is read-only and world-readable on the host already; the
+macOS profile allows /nix/store reads too.
+---
+ test/autocraft-runner.test.ts | 20 ++++++++++++++++
+ worker/autocraft.mjs          | 43 +++++++++++++++++++++++++++++------
+ 2 files changed, 56 insertions(+), 7 deletions(-)
+
+diff --git a/test/autocraft-runner.test.ts b/test/autocraft-runner.test.ts
+index b025f5261..cabd16502 100644
+--- a/test/autocraft-runner.test.ts
++++ b/test/autocraft-runner.test.ts
+@@ -124,6 +124,26 @@ test("the claim's model replaces the hinted one; the token stays out of the sand
+   assert.throws(() => helper.claudeSandbox({ claudeBin: "/bin/claude", claudeArgs: [], mounts: [{ host: "/x", path: "/home/sandbox/.claude" }] }), /unsafe mount path/);
+ });
+ 
++test("the sandbox's system part: this machine's /usr by default, or the /usr and extra read-only paths the environment names", () => {
++  const fhs = helper.sandboxSystem({});
++  assert.deepEqual(fhs.slice(0, 3), ["--ro-bind", "/usr", "/usr"]);
++  assert.ok(fhs.join(" ").includes("--ro-bind /etc/ssl /etc/ssl"));
++  const nix = helper.sandboxSystem({ AUTOCRAFT_RUNNER_SANDBOX_USR: "/nix/store/x-sandbox-usr", AUTOCRAFT_RUNNER_SANDBOX_BINDS: "/nix/store:/etc/static" });
++  assert.deepEqual(nix.slice(0, 3), ["--ro-bind", "/nix/store/x-sandbox-usr", "/usr"]);
++  assert.ok(nix.join(" ").includes("--ro-bind /nix/store /nix/store") && nix.join(" ").includes("--ro-bind /etc/static /etc/static"));
++  assert.ok(!helper.sandboxSystem({}, { etc: false }).join(" ").includes("/etc/"));
++  for (const bad of ["relative/usr", "/", "/nix/../etc"]) {
++    assert.throws(() => helper.sandboxSystem({ AUTOCRAFT_RUNNER_SANDBOX_BINDS: bad }), /unsafe sandbox system path/);
++  }
++  // The host's own tools (the file tools' grep) come from the same system.
++  assert.equal(helper.systemPath({}), "/usr/bin:/bin");
++  assert.equal(helper.systemPath({ AUTOCRAFT_RUNNER_SANDBOX_USR: "/nix/store/x-sandbox-usr" }), "/nix/store/x-sandbox-usr/bin");
++  // Both sandboxes start with it: what claude and codex run on is the same system.
++  const c = helper.claudeSandbox({ claudeBin: "/bin/claude", claudeArgs: [], mounts: [] });
++  const x = helper.codexSandbox({ codexBin: "/bin/codex", codexHome: "/h", codexArgs: [], mounts: [] });
++  for (const args of [c.args, x.args]) assert.ok(args.join(" ").includes(helper.sandboxSystem().join(" ")));
++});
++
+ // A sandboxed review call as `codex exec --json` prints it (event shapes from codex-rs/exec/src/exec_events.rs).
+ const CODEX_SAMPLE = [
+   { type: "thread.started", thread_id: "019a8c2e-5b7d-7e31-9a0c-3f4d2b1e6a90" },
+diff --git a/worker/autocraft.mjs b/worker/autocraft.mjs
+index 746d3e6f7..9b0828d78 100755
+--- a/worker/autocraft.mjs
++++ b/worker/autocraft.mjs
+@@ -703,7 +703,38 @@ const SANDBOX_HOME = "/home/sandbox";
+ const SANDBOX_CONFIG = `${SANDBOX_HOME}/.claude`;
+ const SANDBOX_CLAUDE = "/opt/claude/claude";
+ const WORK_PATH = "/work";
+-export const BWRAP = "/usr/bin/bwrap";
++export const BWRAP = process.env.AUTOCRAFT_RUNNER_BWRAP || "/usr/bin/bwrap";
++
++/**
++ * The system part of every bubblewrap sandbox: a read-only /usr with /lib, /lib64 and /bin as its links, the CA
++ * certificates and the resolver. On a system without an FHS /usr (NixOS, Guix) the environment names what to use
++ * instead, and both default to this machine's own:
++ *   AUTOCRAFT_RUNNER_SANDBOX_USR    a host directory mounted read-only as the sandbox's /usr
++ *   AUTOCRAFT_RUNNER_SANDBOX_BINDS  host paths, separated by ':', each mounted read-only at the same path
++ *                                   (on NixOS /nix/store, which the binaries load from, and /etc/static, which
++ *                                   /etc/ssl's links point into)
++ * @param {Record<string, string | undefined>} [env] @param {{ etc?: boolean }} [o] etc: false leaves out /etc
++ */
++/**
++ * The PATH of the system the sandbox mounts as /usr, for the tools the Task Runner itself runs on the host (grep):
++ * /usr/bin:/bin, or the bin of AUTOCRAFT_RUNNER_SANDBOX_USR. @param {Record<string, string | undefined>} [env]
++ */
++export function systemPath(env = process.env) {
++  return env.AUTOCRAFT_RUNNER_SANDBOX_USR ? `${env.AUTOCRAFT_RUNNER_SANDBOX_USR}/bin` : "/usr/bin:/bin";
++}
++
++export function sandboxSystem(env = process.env, o = {}) {
++  const usr = env.AUTOCRAFT_RUNNER_SANDBOX_USR || "/usr";
++  const binds = (env.AUTOCRAFT_RUNNER_SANDBOX_BINDS ?? "").split(":").filter(Boolean);
++  for (const p of [usr, ...binds]) {
++    if (!isAbsolute(p) || p === "/" || p.split("/").some((c) => c === "..")) throw new Error(`unsafe sandbox system path: ${p}`);
++  }
++  return [
++    "--ro-bind", usr, "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/bin", "/bin",
++    ...binds.flatMap((p) => ["--ro-bind", p, p]),
++    ...(o.etc === false ? [] : ["--ro-bind", "/etc/ssl", "/etc/ssl", "--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf"]),
++  ];
++}
+ 
+ /**
+  * The bwrap command for `claude`, the same sandbox as src/sandbox/command.ts `sandboxCommand`: fixed
+@@ -723,8 +754,7 @@ export function claudeSandbox(s) {
+   const repo = mounts.filter((m) => m.path === "/repo"), rest = mounts.filter((m) => m.path !== "/repo");
+   const args = [
+     "--unshare-all", "--share-net", "--die-with-parent", "--new-session",
+-    "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/bin", "/bin",
+-    "--ro-bind", "/etc/ssl", "/etc/ssl", "--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf",
++    ...sandboxSystem(),
+     "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+     "--tmpfs", SANDBOX_HOME, "--tmpfs", SANDBOX_CONFIG,
+     ...(s.sessionDir ? ["--bind", s.sessionDir, `${SANDBOX_CONFIG}/projects`] : []),
+@@ -1133,7 +1163,7 @@ export function runFileTool(mounts, name, a) {
+     if (typeof a.pattern !== "string" || !a.pattern) throw new Error("pattern is required");
+     const { real, root, mount } = hostPath(mounts, a.path ?? defaultPath(mounts));
+     const args = ["-rnIE", "--exclude-dir=.git", ...(a.ignore_case === true ? ["-i"] : []), ...(typeof a.glob === "string" && a.glob ? [`--include=${a.glob}`] : []), "-e", a.pattern, "--", real];
+-    const r = spawnSync("grep", args, { encoding: "utf8", timeout: 30_000, maxBuffer: 16 * 1024 * 1024, env: { PATH: "/usr/bin:/bin", LC_ALL: "C.UTF-8" } });
++    const r = spawnSync("grep", args, { encoding: "utf8", timeout: 30_000, maxBuffer: 16 * 1024 * 1024, env: { PATH: systemPath(), LC_ALL: "C.UTF-8" } });
+     if (r.error) throw new Error(`grep failed: ${r.error.message.includes("ETIMEDOUT") ? "timed out" : r.error.message}`);
+     if (r.status === 2) throw new Error(`grep: ${(r.stderr ?? "").replaceAll(root, mount.path).trim().slice(0, 300)}`);
+     const lines = (r.stdout ?? "").split("\n").filter(Boolean);
+@@ -1420,8 +1450,7 @@ export function codexSandbox(s) {
+   const repo = mounts.filter((m) => m.path === "/repo"), rest = mounts.filter((m) => m.path !== "/repo");
+   const args = [
+     "--unshare-all", "--share-net", "--die-with-parent", "--new-session",
+-    "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/bin", "/bin",
+-    "--ro-bind", "/etc/ssl", "/etc/ssl", "--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf",
++    ...sandboxSystem(),
+     "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+     "--tmpfs", SANDBOX_HOME,
+     "--bind", s.codexHome, CODEX_HOME_PATH,
+@@ -5063,7 +5092,7 @@ async function cmdDoctor() {
+ 
+ /** Whether a bubblewrap sandbox starts here, and bubblewrap's error when it does not. */
+ function sandboxProbe() {
+-  const r = spawnSync(BWRAP, ["--unshare-all", "--share-net", "--die-with-parent", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/bin", "/bin", "--proc", "/proc", "--dev", "/dev", "/usr/bin/true"], { encoding: "utf8", timeout: 20_000 });
++  const r = spawnSync(BWRAP, ["--unshare-all", "--share-net", "--die-with-parent", ...sandboxSystem(process.env, { etc: false }), "--proc", "/proc", "--dev", "/dev", "/usr/bin/true"], { encoding: "utf8", timeout: 20_000 });
+   return r.status === 0 ? { ok: true, error: "" } : { ok: false, error: (r.stderr || String(r.error ?? `exit code ${r.status}`)).trim() };
+ }
+ 
+-- 
+2.56.1
+

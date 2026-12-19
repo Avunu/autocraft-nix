@@ -1,5 +1,5 @@
 {
-  description = "AutoCraft on Nix: the backlog server as a package and a NixOS module";
+  description = "AutoCraft on Nix: the backlog server and its Task Runner, as packages and NixOS modules";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -41,6 +41,15 @@
               lib.mkDefault
                 self.packages.${pkgs.stdenv.hostPlatform.system}.autocraft;
           };
+        # services.autocraft-task-runner: a Task Runner on a workstation.
+        task-runner =
+          { lib, pkgs, ... }:
+          {
+            imports = [ ./modules/task-runner.nix ];
+            services.autocraft-task-runner.package =
+              lib.mkDefault
+                self.packages.${pkgs.stdenv.hostPlatform.system}.autocraft-task-runner;
+          };
         default = self.nixosModules.server;
       };
 
@@ -60,9 +69,16 @@
               upstream = inputs.autocraft;
               inherit carriedPatches;
             };
+            autocraft-task-runner = pkgs.callPackage ./pkgs/autocraft-task-runner {
+              upstream = inputs.autocraft;
+              inherit carriedPatches;
+            };
             default = autocraft;
           };
-          checks.vm = import ./tests/vm.nix { inherit pkgs self system; };
+          checks = {
+            vm = import ./tests/vm.nix { inherit pkgs self system; };
+            task-runner = import ./tests/task-runner.nix { inherit pkgs self system; };
+          };
           formatter = pkgs.nixfmt;
         };
     };

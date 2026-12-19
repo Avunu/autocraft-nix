@@ -1,13 +1,14 @@
 # autocraft-nix
 
-[AutoCraft](https://github.com/storytold/autocraft) on Nix: the server as a package and a NixOS module, and
-(next) the Task Runner for workstations. Upstream is a pinned
-non-flake input. Nix-specific changes live here, in [patches/](patches/README.md), and
+[AutoCraft](https://github.com/storytold/autocraft) on Nix: the server and the Task Runner, each
+as a package and a NixOS module. Upstream is a pinned non-flake input. Nix-specific changes live here, in [patches/](patches/README.md), and
 never in a fork.
 
 ```sh
-nix build .#autocraft                    # bin/autocraft-server, the tree under lib/autocraft
-nix build .#checks.x86_64-linux.vm       # the NixOS module in a VM, offline
+nix build .#autocraft                          # bin/autocraft-server, the tree under lib/autocraft
+nix build .#autocraft-task-runner              # bin/autocraft, the Task Runner
+nix build .#checks.x86_64-linux.vm             # the server module in a VM, offline
+nix build .#checks.x86_64-linux.task-runner    # a Task Runner answering that server's call
 ```
 
 ## The package (`pkgs/autocraft`)
@@ -71,6 +72,54 @@ on from Nix: upstream allows that only for a person on the dashboard.
 `autocraft-server` on the system path is the admin CLI. It uses the services' settings and
 runs as the service user (it uses runuser when started as root).
 
+## The Task Runner (`nixosModules.task-runner`, `services.autocraft-task-runner`)
+
+The server makes no model calls. A Task Runner on a maintainer's machine claims them and
+runs each under that maintainer's own Claude login, in a bubblewrap sandbox. Upstream
+installs it as one file that updates itself (`curl <server>/mcp/autocraft.mjs`); here it is
+`packages.autocraft-task-runner`, the same file from the pinned commit, so the runner and
+the server are always one version.
+
+```nix
+imports = [ autocraft-nix.nixosModules.task-runner ];
+services.autocraft-task-runner = {
+  enable = true;
+  user = "alice";
+  claudePackage = pkgs.claude-code;   # or null: the claude on alice's PATH
+};
+```
+
+The module is a systemd user service of `user`, `autocraft work --no-auto-update`, with
+lingering on, so it runs while the user is logged out. It starts once the runner holds a
+credential. The two logins are the user's to make, once:
+
+```sh
+autocraft login https://autocraft.avunu.net --runner   # approve the code on the Connect page
+autocraft harness claude --config-dir                  # use ~/.claude's login (or pipe in a setup-token)
+autocraft doctor
+systemctl --user start autocraft-task-runner
+```
+
+An operator can make the runner credential on the server instead of the Connect page:
+`autocraft-server remote token <login> | ssh <machine> autocraft login <url> --stdin`.
+
+**The sandbox on NixOS.** Upstream's sandbox mounts the host's `/usr` and runs
+`/usr/bin/bwrap`, and NixOS has neither.
+[`0001-linux-sandbox-system-root.patch`](patches/README.md) lets the environment name what
+to use instead, and the package's wrapper sets it:
+
+- `/usr` is `sandboxUsr`: links to a shell, coreutils, git, grep, ripgrep and a few more.
+- `/nix/store` and `/etc/static` are mounted read-only. The store holds everything those
+  links and the harness load. `/etc/static` is where `/etc/ssl`'s links point.
+- bubblewrap comes from nixpkgs and runs unprivileged (user namespaces, the NixOS default).
+
+So any Nix-built `claude` runs in the sandbox, nixpkgs' wrapper script included. The
+sandbox sees the store, which is world-readable on the host anyway, but no home
+directory, `~/.ssh`, or other files of the user.
+
+Do not run upstream's `autocraft service install`, `setup` or `update` on top of the module:
+they write a unit and a runner of their own.
+
 ## Status
 
 - [x] Spike 1: the package builds and the dashboard serves. Checked against a scratch
@@ -90,4 +139,19 @@ runs as the service user (it uses runuser when started as root).
   - Only correctly signed webhooks are accepted.
   - An untrackable repo fails `autocraft-repos` alone.
   - The backup writes a snapshot.
-- [ ] `nixosModules.runner` (the Task Runner).
+- [x] `nixosModules.task-runner` and `checks.task-runner`. One VM runs the server and
+  alice's Task Runner. Upstream's `scripts/fake-claude.mjs`, built as a Nix `claude`, is
+  the harness. The VM checks the following:
+  - The user service waits for the runner's login.
+  - A credential from `remote token` logs the runner in.
+  - `autocraft doctor` passes: bubblewrap, a sandbox, the harness inside it, the server.
+  - Before claiming, the runner reads the plan usage of the Claude login. The VM answers
+    `api.anthropic.com` itself with low usage.
+  - `remote test-call` is claimed, run in the sandbox and answered. Inside, the harness
+    has `/work`, an empty home and the token.
+  - A shell in the runner's sandbox reads the store, git and the CA bundle. It cannot
+    write `/usr` or the store, and cannot read alice's home, `~/.ssh` or the runner's
+    credential.
+- [x] The sandbox with a real Claude Code (nixpkgs/llm-agents' `claude-code`) on a NixOS
+  workstation: `claude --version` runs inside it. Not yet: a real call against a real
+  server.

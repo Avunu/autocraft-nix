@@ -15,4 +15,4 @@ them: `0001-short-name.patch`.
 
 | Patch | Variable | Purpose |
 | --- | --- | --- |
-| (none yet) | | |
+| `0001-linux-sandbox-system-root.patch` | `AUTOCRAFT_RUNNER_BWRAP`, `AUTOCRAFT_RUNNER_SANDBOX_USR`, `AUTOCRAFT_RUNNER_SANDBOX_BINDS` | The Task Runner's bubblewrap sandbox mounts the host's `/usr` and runs `/usr/bin/bwrap`; NixOS has neither. The variables name a `/usr`, extra read-only mounts (`/nix/store`) and bubblewrap, each defaulting to upstream's. |
