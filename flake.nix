@@ -14,9 +14,9 @@
       url = "github:hercules-ci/flake-parts";
       inputs.nixpkgs-lib.follows = "nixpkgs";
     };
-    # The pnpm lock importer, as nixos-rakazo, frappe-nix and odoo-nix take it.
-    devops-nix = {
-      url = "github:Avunu/devops-nix/release";
+    # The pnpm lock importer, as rakazo-nix, frappe-nix and odoo-nix take it.
+    nix-devops = {
+      url = "github:Avunu/nix-devops/release";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.flake-parts.follows = "flake-parts";
     };
@@ -65,7 +65,7 @@
           packages = rec {
             autocraft = pkgs.callPackage ./pkgs/autocraft {
               inherit (inputs) pnpm2nix;
-              nodeLib = inputs.devops-nix.lib.node;
+              nodeLib = inputs.nix-devops.lib.node;
               upstream = inputs.autocraft;
               inherit carriedPatches;
             };

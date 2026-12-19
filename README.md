@@ -13,7 +13,7 @@ nix build .#checks.x86_64-linux.task-runner    # a Task Runner answering that se
 
 ## The package (`pkgs/autocraft`)
 
-- Built from upstream's two pnpm locks (server and dashboard) with devops-nix's pnpm plan:
+- Built from upstream's two pnpm locks (server and dashboard) with nix-devops's pnpm plan:
   one fixed-output fetch per tarball, one offline `--ignore-scripts` install per lock, and
   pnpm 11 from nixpkgs with the version switch off.
 - The dashboard is built with `VITE_BRANDING=neutral` (the AutoCraft mark, no ArtCraft

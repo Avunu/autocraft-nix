@@ -17,30 +17,6 @@
         "type": "github"
       }
     },
-    "devops-nix": {
-      "inputs": {
-        "flake-parts": [
-          "flake-parts"
-        ],
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1797632324,
-        "narHash": "sha256-HwIVwzs8ANuFsAaGcwM57WBrUbihn+2dn9W8dNQxPnQ=",
-        "owner": "Avunu",
-        "repo": "devops-nix",
-        "rev": "c833456d7c2e7eaee50bd76a41b3143d865a8149",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Avunu",
-        "ref": "release",
-        "repo": "devops-nix",
-        "type": "github"
-      }
-    },
     "flake-parts": {
       "inputs": {
         "nixpkgs-lib": [
@@ -58,6 +34,30 @@
       "original": {
         "owner": "hercules-ci",
         "repo": "flake-parts",
+        "type": "github"
+      }
+    },
+    "nix-devops": {
+      "inputs": {
+        "flake-parts": [
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797632324,
+        "narHash": "sha256-HwIVwzs8ANuFsAaGcwM57WBrUbihn+2dn9W8dNQxPnQ=",
+        "owner": "Avunu",
+        "repo": "nix-devops",
+        "rev": "c833456d7c2e7eaee50bd76a41b3143d865a8149",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Avunu",
+        "ref": "release",
+        "repo": "nix-devops",
         "type": "github"
       }
     },
@@ -96,8 +96,8 @@
     "root": {
       "inputs": {
         "autocraft": "autocraft",
-        "devops-nix": "devops-nix",
         "flake-parts": "flake-parts",
+        "nix-devops": "nix-devops",
         "nixpkgs": "nixpkgs",
         "pnpm2nix": "pnpm2nix"
       }

@@ -3,7 +3,7 @@
 # (deploy/container/Dockerfile): the dashboard bundle under web/dist, the sources, and
 # a production-only node_modules.
 #
-# Every tarball is a fixed-output fetch whose hash the lock already records (devops-nix's
+# Every tarball is a fixed-output fetch whose hash the lock already records (nix-devops's
 # pnpm plan, which is pnpm2nix's lockfile.nix), added to one pnpm store in the build
 # directory, and installed offline with --ignore-scripts. Two packages ship prebuilt
 # native code: onnxruntime-node (the CPU runtime of the local embeddings) and sharp with
@@ -46,7 +46,7 @@ let
   # Node 26, as upstream's image (deploy/container/Dockerfile, dhi.io/node:26).
   nodejs = nodejs_26;
   # nixpkgs' pnpm 11, not the exact 11.x upstream's packageManager names: the major
-  # picks the manager (devops-nix conventions, JavaScript rule 4), and the version
+  # picks the manager (nix-devops conventions, JavaScript rule 4), and the version
   # switch is turned off below. Both write and read lock version 9.0.
   pnpm = pnpm_11.override { nodejs-slim = nodejs-slim_26; };
 
