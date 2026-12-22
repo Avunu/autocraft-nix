@@ -20,6 +20,12 @@ All of them go out on the one `release` channel.
 
 The first release is `1.0.0`. The manifest starts at `0.0.0`, so put a `Release-As: 1.0.0` footer in the first releasable commit merged to `main`, as the last paragraph of its message.
 
+### Approve the release pull request's runs
+
+GitHub holds the workflow runs of a pull request that `GITHUB_TOKEN` opened or updated, as the release pull request is. Before merging, select **Approve workflows to run** on it. A later push to the pull request holds its runs again.
+
+The `check` and `pr-policy` runs that `release.yml` dispatches do not count towards the pull request's required checks, so it stays blocked until the approved runs pass.
+
 ## Following a release
 
 A host follows `github:Avunu/autocraft-nix/release`, and its own `flake.lock` pins what it runs.
