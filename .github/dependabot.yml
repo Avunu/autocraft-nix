@@ -1,0 +1,57 @@
+version: 2
+
+# Keeps this repository's dependencies up to date. The nix and pre-commit pull requests
+# auto-merge once the required checks ("lint", "flake", "pr-policy") go green, and every one
+# is kept up to date with main (.github/workflows/auto-merge.yml). The github-actions pull
+# request is reviewed by a person.
+#
+# The shape every nix-devops repository follows (nix-devops docs/conventions.md, Dependabot): a
+# seven-day cooldown and one group per ecosystem, so each ecosystem is one pull request.
+#
+# Commit prefixes: `fix(deps)` for what this repository ships, so a bump cuts a patch release;
+# `chore(deps)` for what only this repository's CI or hooks run, which releases nothing.
+#
+# The upstream inputs (autocraft, craft-repo-status-app) are pinned by commit in flake.nix and
+# are not Dependabot's to move: the carried patches and the packaging follow each one.
+updates:
+  # Flake inputs: nixpkgs, flake-parts, nix-devops and pnpm2nix. They build what hosts run.
+  - package-ecosystem: nix
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "fix(deps)"
+    ignore:
+      - dependency-name: autocraft
+      - dependency-name: craft-repo-status-app
+    groups:
+      nix:
+        patterns: ["*"]
+
+  # The hook revs in .pre-commit-config.yaml.
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      pre-commit-hooks:
+        patterns: ["*"]
+
+  # The actions and reusable workflows .github/workflows pins.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      github-actions:
+        patterns: ["*"]

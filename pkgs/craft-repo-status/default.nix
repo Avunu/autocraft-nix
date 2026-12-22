@@ -40,7 +40,7 @@ let
     # The locks from the unpatched source: no patch changes a dependency, and reading
     # them from `src` would build it during evaluation.
     npmDeps = importNpmLock { npmRoot = upstream; };
-    npmConfigHook = importNpmLock.npmConfigHook;
+    inherit (importNpmLock) npmConfigHook;
     npmBuildScript = "build";
 
     doCheck = true;

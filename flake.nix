@@ -74,7 +74,14 @@
       perSystem =
         { pkgs, system, ... }:
         let
-          carriedPatches = import ./lib/patches.nix pkgs.lib ./patches;
+          inherit (pkgs) lib;
+          carriedPatches = import ./lib/patches.nix lib ./patches;
+          base = inputs.nix-devops.lib;
+          # Checks named autocraft-nix-<x>-check (VM tests: vm-test-run-autocraft-nix-<x>).
+          checks = base.checks.mk {
+            inherit pkgs;
+            product = "autocraft-nix";
+          };
         in
         {
           packages = rec {
@@ -95,11 +102,82 @@
             default = autocraft;
           };
           checks = {
-            vm = import ./tests/vm.nix { inherit pkgs self system; };
-            task-runner = import ./tests/task-runner.nix { inherit pkgs self system; };
-            repo-status = import ./tests/repo-status.nix { inherit pkgs self; };
+            nix-lint = base.checks.nixLint {
+              inherit pkgs;
+              product = "autocraft-nix";
+              src = self;
+            };
+            shared-config = base.checks.sharedConfig {
+              inherit pkgs;
+              product = "autocraft-nix";
+              src = self;
+              # There is no Python here, so no ruff.toml.
+              files = [
+                ".editorconfig"
+                ".pre-commit-config.yaml"
+                "committed.toml"
+              ];
+            };
+            # actionlint (with shellcheck over each run:) and zizmor, offline,
+            # with .github/zizmor.yml.
+            workflows =
+              checks.script "workflows"
+                {
+                  tools = [
+                    pkgs.actionlint
+                    pkgs.git
+                    pkgs.shellcheck
+                    pkgs.zizmor
+                  ];
+                }
+                ''
+                  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+                  mkdir repo
+                  cp -r ${./.github} repo/.github
+                  chmod -R u+w repo
+                  cd repo
+                  git init -q
+                  actionlint
+                  zizmor --offline --config .github/zizmor.yml .github/workflows
+                '';
+            server = import ./tests/server.nix { inherit checks pkgs self; };
+            task-runner = import ./tests/task-runner.nix { inherit checks pkgs self; };
+            repo-status = import ./tests/repo-status.nix { inherit checks pkgs self; };
+          }
+          # ci-pins, dependabot and check-names. env-vars does not apply: the
+          # AUTOCRAFT_* variables are upstream's names.
+          // removeAttrs (base.checks.conventions {
+            inherit pkgs;
+            checks = self.checks.${system};
+            # These two move only what this repository's CI and hooks run
+            # (.github/dependabot.yml).
+            dependabot.development = [
+              { ecosystem = "pre-commit"; }
+              { ecosystem = "github-actions"; }
+            ];
+            product = "autocraft-nix";
+            src = self;
+          }) [ "env-vars" ];
+          devShells.default = pkgs.mkShell {
+            packages = [
+              pkgs.actionlint
+              pkgs.committed
+              pkgs.deadnix
+              pkgs.gh
+              pkgs.nixfmt-rs
+              pkgs.prek
+              pkgs.shellcheck
+              pkgs.statix
+              pkgs.zizmor
+            ];
           };
-          formatter = pkgs.nixfmt;
+          # `nix fmt` with no arguments formats the whole tree.
+          formatter = pkgs.writeShellScriptBin "autocraft-nix-fmt" ''
+            if [ "$#" -gt 0 ]; then exec ${lib.getExe pkgs.nixfmt-rs} "$@"; fi
+            exec ${pkgs.findutils}/bin/find . \
+              \( -path ./.git -o -path ./.direnv \) -prune -o \
+              -name '*.nix' -type f -exec ${lib.getExe pkgs.nixfmt-rs} {} +
+          '';
         };
     };
 }

@@ -10,17 +10,15 @@
 #   - the daily snapshot writes a backup
 {
   pkgs,
+  checks,
   self,
-  system,
 }:
 
 let
   app = import ./lib/test-app.nix { inherit pkgs; };
   inherit (app) webhookSecret;
 in
-pkgs.testers.runNixOSTest {
-  name = "autocraft";
-
+checks.nixosTest "server" {
   nodes.machine = {
     imports = [ self.nixosModules.default ];
     virtualisation.memorySize = 3072;

@@ -184,7 +184,7 @@ in
     };
 
     settings = mkOption {
-      type = (pkgs.formats.toml { }).type;
+      inherit (pkgs.formats.toml { }) type;
       default = { };
       example = {
         pr_review.exclude_repos = [ "Avunu/archive" ];

@@ -1,0 +1,103 @@
+# The commit rules nix-devops repositories share (nix-devops's committed.toml), checked by
+# `committed` in this repository's pr-policy job (.github/workflows/pr-policy.yml).
+# checks.shared-config compares this copy with nix-devops's.
+#
+# Conventional commits: `fix:` makes a patch release, `feat:` a minor one, and `!` or a
+# BREAKING CHANGE footer a major, on the one rolling `release` channel.
+style = "conventional"
+allowed_types = [
+  "build",
+  "chore",
+  "ci",
+  "docs",
+  "feat",
+  "fix",
+  "perf",
+  "refactor",
+  "revert",
+  "style",
+  "test",
+  "deprecate",
+]
+# A scope is optional; when there is one it names a part of the product. This is
+# nix-devops's shared list, which the check wants in full, plus the parts of this
+# repository (patches, repo-status, server, task-runner). `deps` is Dependabot's and
+# `main` is release-please's (`chore(main): release X.Y.Z`).
+allowed_scopes = [
+  "addons",
+  "app-mode",
+  "app-standards",
+  "app-tools",
+  "apps",
+  "apps-report",
+  "assets",
+  "backup-fetch",
+  "backups",
+  "banner",
+  "bench",
+  "bench-get-app",
+  "bench-update",
+  "build",
+  "ci",
+  "cli",
+  "containers",
+  "conventions",
+  "deps",
+  "dev",
+  "dev_mailcatch",
+  "devenv",
+  "devguard",
+  "docs",
+  "flake",
+  "frappe-test",
+  "gate",
+  "init",
+  "journald",
+  "lock",
+  "mailpit",
+  "main",
+  "migrate",
+  "module",
+  "nixos",
+  "nixos,runtime",
+  "node",
+  "node-locks",
+  "node-verify",
+  "oca_sources",
+  "odoo-ls",
+  "overrides",
+  "patches",
+  "policy",
+  "ports",
+  "presets",
+  "provision",
+  "python",
+  "ratchet",
+  "release",
+  "relock",
+  "repo-status",
+  "restore",
+  "runtime",
+  "scaffold",
+  "scripts",
+  "secrets",
+  "server",
+  "shell",
+  "sources",
+  "standards",
+  "submodules",
+  "sync",
+  "task-runner",
+  "tests",
+  "tooling",
+  "tui",
+  "update",
+]
+subject_length = 100
+line_length = 0
+subject_capitalized = false
+subject_not_punctuated = true
+imperative_subject = false
+no_wip = true
+no_fixup = true
+merge_commit = false
