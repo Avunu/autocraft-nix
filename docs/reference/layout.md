@@ -1,0 +1,51 @@
+---
+title: Repository layout
+description: Where each part of autocraft-nix lives, how to work on it, and what CI checks.
+order: 3
+tags: [reference, contributing, ci]
+updated: 2026-12-22
+---
+
+## Layout
+
+| Path | What it holds |
+| --- | --- |
+| `flake.nix` | The inputs and every output. The two upstreams are pinned here by commit. |
+| `pkgs/` | The three packages. |
+| `modules/` | The three NixOS modules. |
+| `patches/` | The changes carried against each upstream. See its [README](../../patches/README.md). |
+| `lib/patches.nix` | Reads a patch directory. |
+| `tests/` | One NixOS VM test per module, and the throwaway GitHub App they use. |
+| `.github/` | CI, Dependabot, releases and the repository settings as data (`repo-policy/`). |
+
+## Working on it
+
+```sh
+direnv allow              # or: nix develop
+nix fmt                   # format the Nix files
+nix flake check           # the flake checks CI runs, VM tests included
+prek run --all-files      # the hooks CI's lint job runs
+```
+
+The VM tests need KVM.
+
+## Move an upstream
+
+1. Change the commit in `flake.nix`, then run `nix flake lock`.
+2. Build the packages. A patch that no longer applies fails the build.
+3. Read upstream's changes to `src/github/app.ts`, `deploy/` and `docs/operations.md`, and carry them into the modules and these pages.
+4. Run `nix flake check`.
+
+The server and the Task Runner are built from the same commit.
+
+## What CI checks
+
+`nix flake check` covers:
+
+- `nix-lint` (nixfmt-rs, statix, deadnix), `shared-config`, and nix-devops's convention checks `ci-pins`, `dependabot` and `check-names`;
+- `workflows`: actionlint and zizmor over `.github`;
+- `server`: a VM running the server offline. It checks the secrets file, the declared settings, that the processes stay up, sign-in, signed webhooks and the backup;
+- `task-runner`: a VM running the server and a Task Runner, with upstream's stand-in for Claude. It checks the login, `autocraft doctor`, one call, and what the sandbox can read;
+- `repo-status`: a VM with no route to GitHub. It checks the failure path, the published files and the page.
+
+Pull requests need `lint`, `flake` and `pr-policy` to pass. Commits follow [Conventional Commits](https://www.conventionalcommits.org/), as `committed.toml` defines them.

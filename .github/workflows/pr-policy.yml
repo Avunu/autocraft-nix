@@ -1,0 +1,120 @@
+name: pr-policy
+
+# The pr-policy check: the pull request's base, and its title and every commit, pass
+# `committed` (committed.toml). `!` or a BREAKING CHANGE footer makes a major, on the one
+# rolling `release` channel. Dependabot's pull requests skip committed's subject_length alone:
+# their titles name SHA pins.
+#
+# Its own file, not a check.yml job, so a retitle (`edited`) re-runs this alone and never
+# rebuilds `flake`. release.yml and autofix.yml dispatch it on a branch, whose GITHUB_TOKEN push
+# raises no event; a dispatch finds the open pull request by branch.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pr-policy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-policy:
+    name: pr-policy
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","nixos"]') }}
+    timeout-minutes: 30
+    permissions:
+      contents: read # the checkout
+      pull-requests: read # the pull request's title and base (a dispatch looks it up)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The head commit, not the merge commit GitHub builds for a pull request, and the
+          # whole history, so that base..head is computed from the commits themselves.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+        if: runner.environment == 'github-hosted'
+        with:
+          determinate: false
+
+      - name: committed and the policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash # -o pipefail
+        run: |
+          set -euo pipefail
+
+          # committed from the flake's own nixpkgs, so the version is the one the lock pins.
+          committed=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#committed)/bin/committed
+
+          if [ "$EVENT_NAME" = pull_request ]; then
+            title=$PR_TITLE
+            base=$BASE_REF
+            author=$PR_AUTHOR
+            head=$HEAD_SHA
+          else
+            # Only this repository's own pull requests. A fork can open one with the same head
+            # branch name, and that one must never stand in for this branch's.
+            pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$REF_NAME" --state open \
+              --json title,baseRefName,headRefOid,author,isCrossRepository \
+              --jq '[.[] | select(.isCrossRepository | not)] | .[0] // empty')
+            if [ -z "$pr" ]; then
+              echo "No open pull request for $REF_NAME: nothing to check."
+              exit 0
+            fi
+            head=$(jq -r .headRefOid <<<"$pr")
+            if [ "$head" != "$GITHUB_SHA" ]; then
+              echo "::notice::$REF_NAME moved to $head; the run for that commit checks it."
+              exit 0
+            fi
+            title=$(jq -r .title <<<"$pr")
+            base=$(jq -r .baseRefName <<<"$pr")
+            author=$(jq -r .author.login <<<"$pr")
+          fi
+
+          fail=0
+          dependabot_email='49699333+dependabot[bot]@users.noreply.github.com'
+
+          if [ "$base" != main ]; then
+            echo "::error title=pr-policy::a pull request targets main, not $base"
+            exit 1
+          fi
+
+          # committed.toml with subject_length off: Dependabot's titles and commits name SHA pins.
+          relaxed="$RUNNER_TEMP/committed-relaxed.toml"
+          sed 's/^subject_length = .*/subject_length = 0/' committed.toml > "$relaxed"
+          dependabot=false
+          if [ "$author" = 'dependabot[bot]' ] || [ "$author" = 'app/dependabot' ]; then
+            dependabot=true
+          fi
+
+          title_config=committed.toml
+          if [ "$dependabot" = true ]; then
+            title_config=$relaxed
+          fi
+          title_file="$RUNNER_TEMP/title.txt"
+          printf '%s\n' "$title" > "$title_file"
+          "$committed" --config "$title_config" --commit-file "$title_file" || fail=1
+
+          shas=$(git rev-list --no-merges "origin/$base..$head")
+          while read -r sha; do
+            config=committed.toml
+            if [ "$dependabot" = true ] && [ "$(git log -1 --format=%ae "$sha")" = "$dependabot_email" ]; then
+              config=$relaxed
+            fi
+            echo "commit ${sha:0:12}"
+            "$committed" --config "$config" "$sha" || fail=1
+          done <<<"$shas"
+
+          exit "$fail"

@@ -8,11 +8,13 @@
 #   - nginx serves the page with static.css, the JSON beside it, meta.json from the Nix
 #     config and the page's headers
 #   - the published files are the service's and nginx's alone
-{ pkgs, self }:
+{
+  pkgs,
+  checks,
+  self,
+}:
 
-pkgs.testers.runNixOSTest {
-  name = "craft-repo-status";
-
+checks.nixosTest "repo-status" {
   nodes.machine = {
     imports = [ self.nixosModules.repo-status ];
     environment.etc."repo-status-token".text = "test-token";

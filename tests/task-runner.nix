@@ -15,8 +15,8 @@
 # certificate the runner is told to trust): low usage, so the runner claims.
 {
   pkgs,
+  checks,
   self,
-  system,
 }:
 
 let
@@ -80,9 +80,7 @@ let
     httpd.serve_forever()
   '';
 in
-pkgs.testers.runNixOSTest {
-  name = "autocraft-task-runner";
-
+checks.nixosTest "task-runner" {
   nodes.machine = {
     imports = [
       self.nixosModules.server
