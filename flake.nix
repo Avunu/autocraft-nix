@@ -34,6 +34,19 @@
     };
   };
 
+  # Nix takes a nixConfig only from the flake it is run on, never from an input's, so this names
+  # nix-devops's cache too, which this repository builds on. Both are public.
+  nixConfig = {
+    extra-substituters = [
+      "https://cache.avunu.io/autocraft-nix"
+      "https://cache.avunu.io/nix-devops"
+    ];
+    extra-trusted-public-keys = [
+      "autocraft-nix-1:QX0sJKK1Lp9cbvF+f1rSMKlFuqVhd+718GcNCHGFLQY="
+      "nix-devops-1:yB/UIHsKLQXLTkDUo+pIbsDj1R9gpKsjqVpR7ZHu1gE="
+    ];
+  };
+
   outputs =
     inputs@{ self, flake-parts, ... }:
     flake-parts.lib.mkFlake { inherit inputs; } {
