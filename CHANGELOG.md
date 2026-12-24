@@ -1,0 +1,12 @@
+# Changelog
+
+## 1.0.0 (2026-12-24)
+
+
+### Features
+
+* a public binary cache at cache.avunu.io/autocraft-nix ([#7](https://github.com/Avunu/autocraft-nix/issues/7)) ([0e146c9](https://github.com/Avunu/autocraft-nix/commit/0e146c9652ef1bbb5157c12193fefc3d9d6daf6f))
+* add documentation, CI and releases in the nix-devops pattern ([#3](https://github.com/Avunu/autocraft-nix/issues/3)) ([8a97d52](https://github.com/Avunu/autocraft-nix/commit/8a97d52b49c98f89eeb856dd2a54dbd88c4b1a5f))
+* package AutoCraft and run it as a NixOS service ([1bb7307](https://github.com/Avunu/autocraft-nix/commit/1bb7307fb577370fd208aa1aef78c35bf59eba51))
+* package the Task Runner and run it as a NixOS user service ([01ecb05](https://github.com/Avunu/autocraft-nix/commit/01ecb0583c4daaaf5fff6ad3eb08e3daeda6d45d))
+* serve a repo status page built from craft-repo-status-app ([8700449](https://github.com/Avunu/autocraft-nix/commit/87004495c4a9b8ca284cff2047fc7a9b7f501893))
