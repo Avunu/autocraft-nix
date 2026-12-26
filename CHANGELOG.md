@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/Avunu/autocraft-nix/compare/v1.0.0...v1.1.0) (2026-12-26)
+
+
+### Features
+
+* **server:** use TypeSafe's Jev model with a TypeSafe API key ([#11](https://github.com/Avunu/autocraft-nix/issues/11)) ([c2c95c7](https://github.com/Avunu/autocraft-nix/commit/c2c95c7c949e4704be99822d880ef072cb21a9ac))
+
 ## 1.0.0 (2026-12-24)
 
 
