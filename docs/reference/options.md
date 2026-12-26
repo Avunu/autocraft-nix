@@ -3,7 +3,7 @@ title: Options
 description: Every option of the server, Task Runner and repository status modules, with its default.
 order: 1
 tags: [reference, options]
-updated: 2026-12-22
+updated: 2026-12-26
 ---
 
 ## Server: `services.autocraft`
@@ -27,6 +27,8 @@ updated: 2026-12-22
 | `trackedRepos` | `[ ]` | `owner/name` of each repository to track. Only added. |
 | `defaultSwitches` | review on; fix, merge, mainfix off | The switches of a tracked repository. |
 | `repoSwitches` | `{ }` | Switches per `owner/name`, in place of `defaultSwitches`. Each repository must be in `trackedRepos`. |
+| `jev.apiKeyFile` | `null` | A file with a TypeSafe API key, for [Jev](../production/server.md#jev). `null`: Haiku does Jev's work. |
+| `jev.package` | this flake's `autocraft-jev` | The `jev` command. |
 | `environment` | `{ }` | More environment for every process. It is in the store: no secrets. |
 | `backup.enable` | `true` | The daily database snapshot. |
 | `backup.keep` | `7` | Snapshots kept. |

@@ -6,6 +6,8 @@
 #   - the dashboard, runner and periodic processes start and stay up
 #   - the dashboard needs sign-in, sends sign-in to GitHub with the App's client id, serves
 #     the Task Runner helper, and takes only webhooks signed with the App's secret
+#   - `jev` is on the processes' PATH, with the TypeSafe key private to the service user; a
+#     missing key keeps nothing down (checks.jev has the command itself)
 #   - autocraft-repos, which needs GitHub, fails and retries without stopping anything
 #   - the daily snapshot writes a backup
 {
@@ -31,9 +33,12 @@ checks.nixosTest "server" {
       homeOwner = "Avunu";
       operators = [ "alice" ];
       pipeline = "on";
+      jev.apiKeyFile = "/etc/typesafe-api-key";
       # Cannot be tracked offline: autocraft-repos must fail without consequences.
       trackedRepos = [ "Avunu/example" ];
     };
+
+    environment.etc."typesafe-api-key".text = "ts-test-key";
 
     environment.systemPackages = [
       pkgs.curl
@@ -81,6 +86,22 @@ checks.nixosTest "server" {
         code, _ = http(f"{base}/mcp/autocraft.mjs")
         assert code == "200", f"Task Runner helper: {code}"
 
+    with subtest("jev and its key"):
+        key = "/run/autocraft/jev-api-key"
+        assert machine.succeed(f"stat -c '%a %U' {key}").strip() == "600 autocraft"
+        for unit in ["autocraft-dashboard", "autocraft-runner", "autocraft-periodic"]:
+            pid = machine.succeed(f"systemctl show -p MainPID --value {unit}.service").strip()
+            env = dict(
+                e.split("=", 1) for e in machine.succeed(f"cat /proc/{pid}/environ").split("\0") if "=" in e
+            )
+            assert env["TYPESAFE_API_KEY_FILE"] == key, unit
+            # As the service user: the key is read, and only the network is missing.
+            status, out = machine.execute(
+                f"echo '{{}}' | runuser -u autocraft -- env -i PATH={env['PATH']} TYPESAFE_API_KEY_FILE={key} jev --compact ask 2>&1"
+            )
+            assert status == 1 and out.startswith("jev: request failed: "), f"{unit}: {out}"
+        assert "Jev in use" in machine.succeed("autocraft-server inference jev")
+
     with subtest("webhooks need the App's signature"):
         body = '{"zen":"test","hook_id":1}'
         machine.succeed(f"echo '{body}' | head -c -1 > /tmp/body.json")
@@ -112,5 +133,11 @@ checks.nixosTest "server" {
     with subtest("the daily snapshot"):
         machine.succeed("systemctl start autocraft-backup.service")
         machine.succeed("ls /var/lib/autocraft/backups/daily-*.db.*")
+
+    with subtest("a missing Jev key keeps nothing down"):
+        machine.succeed("rm /etc/typesafe-api-key && systemctl restart autocraft-secrets.service")
+        machine.fail("test -e /run/autocraft/jev-api-key")
+        for unit in ["autocraft-dashboard", "autocraft-runner", "autocraft-periodic"]:
+            machine.wait_for_unit(f"{unit}.service")
   '';
 }

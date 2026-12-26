@@ -56,9 +56,10 @@
           { lib, pkgs, ... }:
           {
             imports = [ ./modules/server.nix ];
-            services.autocraft.package =
-              lib.mkDefault
-                self.packages.${pkgs.stdenv.hostPlatform.system}.autocraft;
+            services.autocraft = {
+              package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.autocraft;
+              jev.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.autocraft-jev;
+            };
           };
         # services.autocraft-task-runner: a Task Runner on a workstation.
         task-runner =
@@ -104,6 +105,7 @@
               upstream = inputs.autocraft;
               inherit carriedPatches;
             };
+            autocraft-jev = pkgs.callPackage ./pkgs/autocraft-jev { };
             autocraft-task-runner = pkgs.callPackage ./pkgs/autocraft-task-runner {
               upstream = inputs.autocraft;
               inherit carriedPatches;
@@ -153,6 +155,7 @@
                   actionlint
                   zizmor --offline --config .github/zizmor.yml .github/workflows
                 '';
+            jev = import ./tests/jev.nix { inherit checks pkgs self; };
             server = import ./tests/server.nix { inherit checks pkgs self; };
             task-runner = import ./tests/task-runner.nix { inherit checks pkgs self; };
             repo-status = import ./tests/repo-status.nix { inherit checks pkgs self; };
