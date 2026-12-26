@@ -31,6 +31,10 @@ let
   stateDir = "/var/lib/autocraft";
   cacheDir = "/var/cache/autocraft";
   runtimeSecrets = "/run/autocraft/secrets.json";
+  jevKey = "/run/autocraft/jev-api-key";
+  useJev = cfg.jev.apiKeyFile != null;
+  # What autocraft-secrets makes; without either there is no such unit.
+  makesSecrets = cfg.secretFiles != { } || useJev;
   secretsPath = if cfg.secretsFile != null then cfg.secretsFile else runtimeSecrets;
 
   # The settings every process and the admin CLI read (upstream's autocraft.env).
@@ -52,6 +56,7 @@ let
     HOME = stateDir;
     DISABLE_AUTOUPDATER = "1";
   }
+  // lib.optionalAttrs useJev { TYPESAFE_API_KEY_FILE = jevKey; }
   // cfg.environment;
 
   envFile = pkgs.writeText "autocraft.env" (
@@ -65,6 +70,7 @@ let
     set -a
     . ${envFile}
     set +a
+    ${lib.optionalString useJev "export PATH=${lib.makeBinPath [ cfg.jev.package ]}:$PATH"}
     if [ "$(id -un)" = ${lib.escapeShellArg cfg.user} ]; then
       exec ${exe} "$@"
     fi
@@ -86,17 +92,26 @@ let
   assembleSecrets = pkgs.writeShellScript "autocraft-secrets" ''
     set -euo pipefail
     umask 077
-    tmp=$(mktemp ${runtimeSecrets}.XXXXXX)
-    ${lib.getExe pkgs.jq} -n \
-      ${
-        lib.concatStringsSep " \\\n      " (
-          lib.mapAttrsToList (k: v: "--rawfile ${k} ${lib.escapeShellArg (toString v)}") cfg.secretFiles
-        )
-      } \
-      '$ARGS.named | with_entries(if .key == "github_app_private_key" then . else .value |= rtrimstr("\n") end)' \
-      > "$tmp"
-    chown ${cfg.user}:${cfg.group} "$tmp"
-    mv "$tmp" ${runtimeSecrets}
+    ${lib.optionalString useJev ''
+      # Jev is optional, so a key that is not there does not keep the server down: `jev`
+      # then reports it, and Haiku does Jev's work.
+      rm -f ${jevKey}
+      install -m 0600 -o ${cfg.user} -g ${cfg.group} ${lib.escapeShellArg (toString cfg.jev.apiKeyFile)} ${jevKey} \
+        || echo "no Jev API key at ${toString cfg.jev.apiKeyFile}; Haiku does Jev's work" >&2
+    ''}
+    ${lib.optionalString (cfg.secretFiles != { }) ''
+      tmp=$(mktemp ${runtimeSecrets}.XXXXXX)
+      ${lib.getExe pkgs.jq} -n \
+        ${
+          lib.concatStringsSep " \\\n      " (
+            lib.mapAttrsToList (k: v: "--rawfile ${k} ${lib.escapeShellArg (toString v)}") cfg.secretFiles
+          )
+        } \
+        '$ARGS.named | with_entries(if .key == "github_app_private_key" then . else .value |= rtrimstr("\n") end)' \
+        > "$tmp"
+      chown ${cfg.user}:${cfg.group} "$tmp"
+      mv "$tmp" ${runtimeSecrets}
+    ''}
   '';
 
   setupScript = pkgs.writeShellScript "autocraft-setup" ''
@@ -197,7 +212,9 @@ let
       "network-online.target"
       "autocraft-setup.service"
     ]
-    ++ lib.optional (cfg.secretFiles != { }) "autocraft-secrets.service";
+    ++ lib.optional makesSecrets "autocraft-secrets.service";
+    # `jev`, which these start by name.
+    path = lib.optional useJev cfg.jev.package;
     wants = [ "network-online.target" ];
     requires = [ "autocraft-setup.service" ];
     wantedBy = [ "multi-user.target" ];
@@ -341,11 +358,29 @@ in
       description = "Switches per repo (owner/name), instead of `defaultSwitches`.";
     };
 
+    jev = {
+      apiKeyFile = mkOption {
+        type = types.nullOr types.path;
+        default = null;
+        example = "/run/secrets/typesafe-api-key";
+        description = ''
+          A file with a TypeSafe API key. With it, TypeSafe's Jev model does the first pass
+          of classify, priority and duplicates, and the text of the issues and pull requests
+          is sent to TypeSafe. Without it, or while Jev is unavailable, Claude Haiku does
+          that work through the Task Runners. Root reads the file at boot, into ${jevKey}.
+        '';
+      };
+      package = mkOption {
+        type = types.package;
+        description = "The `jev` command (autocraft-nix's `packages.autocraft-jev`).";
+      };
+    };
+
     environment = mkOption {
       type = types.attrsOf types.str;
       default = { };
       example = {
-        AUTOCRAFT_JEV_CLOUDFLARE_ACCOUNT = "…";
+        AUTOCRAFT_REVIEW_BOTS = "coderabbitai";
       };
       description = "More environment for every process (upstream docs/operations.md lists them). No secrets: it is in the store.";
     };
@@ -378,6 +413,11 @@ in
         message = "services.autocraft.secretFiles: the fields are ${lib.concatStringsSep ", " secretFields}.";
       }
       {
+        # Upstream uses Workers AI for every call when it is configured.
+        assertion = !(useJev && cfg.environment ? AUTOCRAFT_JEV_CLOUDFLARE_ACCOUNT);
+        message = "services.autocraft: set jev.apiKeyFile or AUTOCRAFT_JEV_CLOUDFLARE_ACCOUNT, not both; with both the TypeSafe key is never used.";
+      }
+      {
         # Upstream: Fix red main merges its PRs as approved by whoever switched it on, so
         # a person switches it on (repo page or MCP); the CLI only switches it off.
         assertion = lib.all (s: s.mainfix != true) (
@@ -408,7 +448,7 @@ in
     };
 
     systemd.services = {
-      autocraft-secrets = mkIf (cfg.secretFiles != { }) {
+      autocraft-secrets = mkIf makesSecrets {
         description = "AutoCraft secrets file";
         before = [ "autocraft-setup.service" ];
         requiredBy = [ "autocraft-setup.service" ];
@@ -426,7 +466,7 @@ in
 
       autocraft-setup = {
         description = "AutoCraft settings from the NixOS configuration";
-        after = lib.optional (cfg.secretFiles != { }) "autocraft-secrets.service";
+        after = lib.optional makesSecrets "autocraft-secrets.service";
         partOf = [ "autocraft.target" ];
         # Runs again on every switch: its script names every setting.
         restartTriggers = [ setupScript ];

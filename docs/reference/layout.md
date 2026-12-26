@@ -3,7 +3,7 @@ title: Repository layout
 description: Where each part of autocraft-nix lives, how to work on it, and what CI checks.
 order: 3
 tags: [reference, contributing, ci]
-updated: 2026-12-22
+updated: 2026-12-26
 ---
 
 ## Layout
@@ -11,11 +11,11 @@ updated: 2026-12-22
 | Path | What it holds |
 | --- | --- |
 | `flake.nix` | The inputs and every output. The two upstreams are pinned here by commit. |
-| `pkgs/` | The three packages. |
+| `pkgs/` | The four packages. |
 | `modules/` | The three NixOS modules. |
 | `patches/` | The changes carried against each upstream. See its [README](../../patches/README.md). |
 | `lib/patches.nix` | Reads a patch directory. |
-| `tests/` | One NixOS VM test per module, and the throwaway GitHub App they use. |
+| `tests/` | One NixOS VM test per module, the test of `jev`, and the throwaway GitHub App they use. |
 | `.github/` | CI, Dependabot, releases and the repository settings as data (`repo-policy/`). |
 
 ## Working on it
@@ -44,7 +44,8 @@ The server and the Task Runner are built from the same commit.
 
 - `nix-lint` (nixfmt-rs, statix, deadnix), `shared-config`, and nix-devops's convention checks `ci-pins`, `dependabot` and `check-names`;
 - `workflows`: actionlint and zizmor over `.github`;
-- `server`: a VM running the server offline. It checks the secrets file, the declared settings, that the processes stay up, sign-in, signed webhooks and the backup;
+- `jev`: the `jev` command, started by upstream's own code, against a stand-in for TypeSafe's API;
+- `server`: a VM running the server offline. It checks the secrets file, the declared settings, `jev` and its key, that the processes stay up, sign-in, signed webhooks and the backup;
 - `task-runner`: a VM running the server and a Task Runner, with upstream's stand-in for Claude. It checks the login, `autocraft doctor`, one call, and what the sandbox can read;
 - `repo-status`: a VM with no route to GitHub. It checks the failure path, the published files and the page.
 
