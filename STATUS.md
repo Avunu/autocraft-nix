@@ -36,4 +36,4 @@ What has been verified, and what is open.
 - [ ] `jev` against TypeSafe's real API. `checks.jev` uses a stand-in that follows the published schema of their SDK.
 - [ ] A real model call from a Task Runner against a real server.
 - [ ] The first release, `1.0.0` ([Releases](docs/reference/releases.md)).
-- [ ] autocraft-nix in `Avunu/site-docs`' `projects.json`.
+- [x] autocraft-nix in `Avunu/site-docs`' `projects.json` (since its v0.8.0).
