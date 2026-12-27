@@ -24,6 +24,7 @@ Each sets its package option to this flake's build.
 | --- | --- |
 | `packages.<system>.autocraft`, `.default` | `autocraft-server`, `craft-auto` |
 | `packages.<system>.autocraft-jev` | `jev` |
+| `packages.<system>.autocraft-pods` | `autocraft-pods` |
 | `packages.<system>.autocraft-task-runner` | `autocraft` |
 | `packages.<system>.craft-repo-status` | `craft-fetch`, `pr-fetch`, and the page under `share/craft-repo-status/ui` |
 

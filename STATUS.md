@@ -18,6 +18,12 @@ What has been verified, and what is open.
   - Only correctly signed webhooks are accepted.
   - An untrackable repository fails `autocraft-repos` alone.
   - The backup writes a snapshot.
+- [x] `services.autocraft.pods` and `checks.pods`, `checks.pods-nested` (on a machine, and in a NixOS container):
+  - Upstream's Kubernetes client starts its own workspace and build pods; exec, logs, exit codes, memory, time and disk limits, and queueing for room behave as it expects.
+  - A pod has no capabilities, no network, no way to the host's files, and cannot leave its volume through a link.
+  - A pod that downloads reaches public addresses only.
+  - AutoCraft itself opens a workspace on a commit, reads, searches, writes and runs commands in it, and removes it.
+  - AutoCraft runs a build task through all its stages, to the uploaded artifact.
 - [x] `nixosModules.task-runner` and `checks.task-runner`. One VM runs the server and a Task Runner, with upstream's `scripts/fake-claude.mjs`, built as a Nix `claude`, as the harness:
   - The user service waits for the runner's login.
   - A credential from `remote token` logs the runner in.
@@ -34,6 +40,7 @@ What has been verified, and what is open.
 
 - [ ] `runner serve` and `periodic` against real GitHub. They need the App.
 - [ ] `jev` against TypeSafe's real API. `checks.jev` uses a stand-in that follows the published schema of their SDK.
+- [ ] A review of a real pull request in a pod, with a real model.
 - [ ] A real model call from a Task Runner against a real server.
 - [ ] The first release, `1.0.0` ([Releases](docs/reference/releases.md)).
 - [x] autocraft-nix in `Avunu/site-docs`' `projects.json` (since its v0.8.0).

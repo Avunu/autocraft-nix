@@ -1,7 +1,7 @@
 ---
 title: Operations
 description: Logs, backups, restore, upgrades, secret changes and troubleshooting for an AutoCraft server on NixOS.
-order: 5
+order: 6
 tags: [operations, backup, restore, upgrade, troubleshooting]
 updated: 2026-12-22
 ---
@@ -65,6 +65,7 @@ sudo systemctl restart autocraft-dashboard autocraft-runner autocraft-periodic
 | Evaluation fails: "set exactly one of secretsFile and secretFiles" | Both or neither are set. |
 | Evaluation fails: "mainfix can only be switched on by a person on the dashboard" | Set `mainfix` to `false` or `null` and switch it on in the dashboard. |
 | Nothing is triaged or reviewed | The pipeline is off. Set `pipeline = "on"`, or switch it on in the dashboard. |
+| Items are triaged but nothing is reviewed or fixed | Reviews need the [pods](pods.md): set `services.autocraft.pods.enable = true`. |
 | Work waits and no model call is made | No [Task Runner](task-runner.md) is ready. |
 | `autocraft-repos` logs `could not track` | The App is not installed on that repository, or GitHub did not answer. It retries every 5 minutes. |
 | Webhook deliveries answer 401 | The App's webhook secret differs from `github_app_webhook_secret`, or none is set. |

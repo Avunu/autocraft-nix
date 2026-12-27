@@ -59,6 +59,7 @@
             services.autocraft = {
               package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.autocraft;
               jev.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.autocraft-jev;
+              pods.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.autocraft-pods;
             };
           };
         # services.autocraft-task-runner: a Task Runner on a workstation.
@@ -106,6 +107,7 @@
               inherit carriedPatches;
             };
             autocraft-jev = pkgs.callPackage ./pkgs/autocraft-jev { };
+            autocraft-pods = pkgs.callPackage ./pkgs/autocraft-pods { };
             autocraft-task-runner = pkgs.callPackage ./pkgs/autocraft-task-runner {
               upstream = inputs.autocraft;
               inherit carriedPatches;
@@ -156,6 +158,11 @@
                   zizmor --offline --config .github/zizmor.yml .github/workflows
                 '';
             jev = import ./tests/jev.nix { inherit checks pkgs self; };
+            pods = import ./tests/pods.nix { inherit checks pkgs self; };
+            pods-nested = import ./tests/pods.nix {
+              inherit checks pkgs self;
+              nested = true;
+            };
             server = import ./tests/server.nix { inherit checks pkgs self; };
             task-runner = import ./tests/task-runner.nix { inherit checks pkgs self; };
             repo-status = import ./tests/repo-status.nix { inherit checks pkgs self; };

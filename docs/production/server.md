@@ -16,6 +16,7 @@ updated: 2026-12-26
 | `autocraft-setup` | Applies `identity`, `homeOwner`, `operators`, `mention` and `pipeline`. It only touches the database. If it fails, the services do not start. |
 | `autocraft-dashboard` | The web UI, API, MCP and `/webhooks/github`, on `listen`. |
 | `autocraft-runner` | The pipeline runner, and the worker API on `workerListen`. |
+| `autocraft-pods` | Only with `pods.enable`. The [workspaces and builds](pods.md). |
 | `autocraft-periodic` | The sync with GitHub. |
 | `autocraft-repos` | Tracks `trackedRepos` and sets their switches. It asks GitHub whether the App covers each one, so it runs after the dashboard, retries every 5 minutes, and holds nothing else down. |
 | `autocraft-backup` and its timer | A daily snapshot of the database. |
@@ -50,6 +51,7 @@ sudo autocraft-server pipeline status
 | `/var/lib/autocraft/mirror.db` | The database. |
 | `/var/lib/autocraft/backups` | The snapshots. |
 | `/var/lib/autocraft/artifacts` | Build artifacts. |
+| `/var/lib/autocraft-pods` | The volumes of workspaces and builds. |
 | `/var/cache/autocraft` | Clones, checkouts, diffs and job logs. |
 
 ## Network

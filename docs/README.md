@@ -14,6 +14,7 @@ autocraft-nix packages [AutoCraft](https://github.com/storytold/autocraft) as a 
 | You want to | Use | Read |
 | --- | --- | --- |
 | run an AutoCraft server | `nixosModules.server` | [Getting started](getting-started.md), [Server](production/server.md) |
+| have it review, fix and build | `services.autocraft.pods` | [Reviews, fixes and builds](production/pods.md) |
 | run the server's model calls under your own Claude login | `nixosModules.task-runner` | [Task Runner](production/task-runner.md) |
 | publish your repositories' releases, issues and pull requests | `nixosModules.repo-status` | [Repository status](production/repo-status.md) |
 
