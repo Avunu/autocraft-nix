@@ -7,6 +7,7 @@
 ## What it provides
 
 -   **A server**, `nixosModules.server` (also `default`): the dashboard (web UI, API, MCP and the GitHub webhook), the pipeline runner, the periodic sync and a daily database snapshot as systemd units over SQLite, with the operators and tracked repositories declared in Nix.
+-   **Reviews, fixes and builds without Kubernetes**, `services.autocraft.pods`: upstream's workspace pods as containers on the server's own machine.
 -   **A Task Runner**, `nixosModules.task-runner`: a systemd user service on a maintainer's machine. The server makes no model calls; this runs them in a bubblewrap sandbox under the maintainer's own Claude Code login.
 -   **Repository status**, `nixosModules.repo-status`: Craft Repo Status's releases, issues and pull requests as a read-only web page, fetched on a timer. It is independent of AutoCraft.
 
@@ -40,6 +41,7 @@ The server also needs a GitHub App of your own and an HTTPS proxy in front of it
 | set up a server | [Getting started](docs/getting-started.md) |
 | register the GitHub App, choose its permissions and events | [GitHub App](docs/production/github-app.md) |
 | run the server | [Server](docs/production/server.md), [Operations](docs/production/operations.md) |
+| have it review, fix and build | [Reviews, fixes and builds](docs/production/pods.md) |
 | run model calls on a maintainer's machine | [Task Runner](docs/production/task-runner.md) |
 | publish a repository status page | [Repository status](docs/production/repo-status.md) |
 | look up an option or output | [Options](docs/reference/options.md), [Flake outputs](docs/reference/outputs.md) |

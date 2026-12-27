@@ -34,6 +34,25 @@ updated: 2026-12-26
 | `backup.keep` | `7` | Snapshots kept. |
 | `backup.calendar` | `*-*-* 03:20:00 UTC` | When, as a systemd calendar expression. |
 
+### Pods: `services.autocraft.pods`
+
+| Option | Default | What it is |
+| --- | --- | --- |
+| `enable` | `false` | Run [reviews, fixes and builds](../production/pods.md) in containers on this host. |
+| `package` | this flake's `autocraft-pods` | The service that runs them. |
+| `itemCore` | `true` | Switch on upstream's item core, which does the reviews. `false` leaves it as the database has it. |
+| `port` | `8982` | The loopback port of the service. |
+| `cpus` | `4` | CPUs all pods may ask for together, and the most one may use. |
+| `memoryMB` | `8192` | Memory for all pods together. A pod that does not fit waits. |
+| `workspaceSlots` | `2` | Workspaces at once. |
+| `workspace.memoryMB` | `2048` | Memory of one workspace. |
+| `buildSlots` | `1` | Builds at once. |
+| `build.memoryMB` | `4096` | Memory of one build step. |
+| `volumeGB` | `10` | The most one workspace or build may keep on disk. |
+| `minFreeGB` | `20` | Free disk space below which no pod starts. |
+| `pidsLimit` | `4096` | Processes and threads in one container. |
+| `toolchains` | `node-24`, `rust-stable` | The environments commands and builds run in. Each has `nodejs` and `packages`. |
+
 The fields of the secrets JSON are `session_key`, `github_app_id`, `github_app_slug`, `github_app_private_key`, `github_app_client_id`, `github_app_client_secret` and `github_app_webhook_secret`.
 
 A switch is one of `review`, `fix`, `merge` and `mainfix`, each `true`, `false` or `null`. `null` leaves it as the database has it. `mainfix` cannot be `true`.

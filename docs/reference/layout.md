@@ -11,10 +11,11 @@ updated: 2026-12-26
 | Path | What it holds |
 | --- | --- |
 | `flake.nix` | The inputs and every output. The two upstreams are pinned here by commit. |
-| `pkgs/` | The four packages. |
-| `modules/` | The three NixOS modules. |
+| `pkgs/` | The five packages. |
+| `modules/` | The three NixOS modules, and `pods.nix`, a part of the server's. |
 | `patches/` | The changes carried against each upstream. See its [README](../../patches/README.md). |
 | `lib/patches.nix` | Reads a patch directory. |
+| `lib/pod-images.nix` | The root filesystems of the workspace pods. |
 | `tests/` | One NixOS VM test per module, the test of `jev`, and the throwaway GitHub App they use. |
 | `.github/` | CI, Dependabot, releases and the repository settings as data (`repo-policy/`). |
 
@@ -33,7 +34,7 @@ The VM tests need KVM.
 
 1. Change the commit in `flake.nix`, then run `nix flake lock`.
 2. Build the packages. A patch that no longer applies fails the build.
-3. Read upstream's changes to `src/github/app.ts`, `deploy/` and `docs/operations.md`, and carry them into the modules and these pages.
+3. Read upstream's changes to `src/github/app.ts`, `deploy/` and `docs/operations.md`, and to `src/build/kube-api.ts` and the pod specs, and carry them into the modules and these pages.
 4. Run `nix flake check`.
 
 The server and the Task Runner are built from the same commit.
@@ -46,6 +47,7 @@ The server and the Task Runner are built from the same commit.
 - `workflows`: actionlint and zizmor over `.github`;
 - `jev`: the `jev` command, started by upstream's own code, against a stand-in for TypeSafe's API;
 - `server`: a VM running the server offline. It checks the secrets file, the declared settings, `jev` and its key, that the processes stay up, sign-in, signed webhooks and the backup;
+- `pods` and `pods-nested`: the workspaces, on a machine and in a NixOS container. Upstream's own Kubernetes client and pod specs run against `autocraft-pods`: what a pod may reach, its limits, and its end. Then AutoCraft itself opens a workspace, works in it, and runs a build task. An upstream commit that needs more of the API fails here;
 - `task-runner`: a VM running the server and a Task Runner, with upstream's stand-in for Claude. It checks the login, `autocraft doctor`, one call, and what the sandbox can read;
 - `repo-status`: a VM with no route to GitHub. It checks the failure path, the published files and the page.
 

@@ -1,7 +1,7 @@
 ---
 title: Repository status
 description: Publish your GitHub repositories' releases, issues and pull requests as a read-only web page on NixOS.
-order: 6
+order: 7
 tags: [repo-status, github, dashboard, nixos]
 updated: 2026-12-22
 ---

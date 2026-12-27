@@ -139,6 +139,7 @@ let
     ${lib.optionalString (cfg.pipeline != null) ''
       ac pipeline ${cfg.pipeline} >/dev/null
     ''}
+    ${cfg.extraSetup}
   '';
 
   switchNames = [
@@ -222,6 +223,8 @@ let
   };
 in
 {
+  imports = [ ./pods.nix ];
+
   options.services.autocraft = {
     enable = mkEnableOption "the AutoCraft server";
 
@@ -383,6 +386,13 @@ in
         AUTOCRAFT_REVIEW_BOTS = "coderabbitai";
       };
       description = "More environment for every process (upstream docs/operations.md lists them). No secrets: it is in the store.";
+    };
+
+    extraSetup = mkOption {
+      type = types.lines;
+      default = "";
+      internal = true;
+      description = "More of autocraft-setup, for this flake's other modules.";
     };
 
     backup = {
