@@ -45,7 +45,7 @@ journalctl -u autocraft-pods     # each pod's start and end
 > [!NOTE]
 > A pod can read the whole Nix store. As on any NixOS host, keep secrets out of it.
 
-The service needs `/dev/net/tun` for the pods that download. In a NixOS container, set `enableTun = true`. Workspaces and offline steps work without it.
+Builds and downloads need `/dev/net/tun`. In a NixOS container, set `enableTun = true`. Reviews, and the commands a session runs offline, work without it.
 
 ## Toolchains
 
