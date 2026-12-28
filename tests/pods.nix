@@ -123,7 +123,7 @@ checks.nixosTest (if nested then "pods-nested" else "pods") {
 
     nested = ${if nested then "True" else "False"}
 
-    def inside(cmd, timeout=300):
+    def inside(cmd, timeout=900):
         if not nested:
             return machine.succeed(cmd, timeout=timeout)
         machine.succeed(f"cat > /var/lib/nixos-containers/app/cmd.sh <<'EOF'\n{cmd}\nEOF")

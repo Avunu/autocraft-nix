@@ -30,7 +30,9 @@ const step = async (name, f) => {
   try { await f(); console.log(`ok   ${name} (${Date.now() - t} ms)`); } catch (e) { failed++; console.log(`FAIL ${name}: ${String(e.stack ?? e).slice(0, 1500).split("\n").filter((l) => !/node:internal|kube-api/.test(l)).join("\n")}`); }
 };
 const pod = async (name) => (await api.listPods(NS, "app.kubernetes.io/name")).find((p) => p.metadata.name === name);
-async function until(name, ok, ms = 20_000) {
+// Every limit on a wait is far past what it takes: a shared CI runner can be many times slower, and a
+// wait ends as soon as what it waits for is there.
+async function until(name, ok, ms = 120_000) {
   for (const end = Date.now() + ms; ;) {
     const p = await pod(name);
     if (ok(p)) return p;
@@ -41,7 +43,7 @@ async function until(name, ok, ms = 20_000) {
 const running = (p) => { if (p && ended(p)) throw new Error(`${p.metadata.name} ended: ${JSON.stringify(p.status)}`); return p?.status.phase === "Running" && p.status.containerStatuses[0].ready; };
 const ended = (p) => ["Succeeded", "Failed"].includes(p?.status.phase);
 const exec = async (name, argv, o = {}) => {
-  const r = await api.exec(NS, name, specs.WS_CONTAINER, argv, { maxOut: 4 << 20, timeoutMs: 60_000, ...o });
+  const r = await api.exec(NS, name, specs.WS_CONTAINER, argv, { maxOut: 4 << 20, timeoutMs: 180_000, ...o });
   return { ...r, out: r.stdout.toString(), err: r.stderr.toString() };
 };
 const ok = async (name, argv, o) => {
@@ -58,7 +60,7 @@ const W = "ws-1";
 const one = (name, command, o = {}) => ({
   apiVersion: "v1", kind: "Pod", metadata: { name, namespace: NS, labels: { "app.kubernetes.io/name": "test", "craft.build/network": o.network ?? "none" } },
   spec: {
-    restartPolicy: "Never", activeDeadlineSeconds: o.deadline ?? 60, terminationGracePeriodSeconds: 1,
+    restartPolicy: "Never", activeDeadlineSeconds: o.deadline ?? 180, terminationGracePeriodSeconds: 1,
     volumes: [{ name: "tmp", emptyDir: { sizeLimit: o.tmp ?? "64Mi" } }, ...(o.volumes ?? [])], initContainers: o.init ?? [],
     containers: o.containers ?? [{ name: "main", image: o.image ?? NODE, command: ["sh", "-c", command], resources: { limits: { memory: o.memory ?? "128Mi", cpu: "1" }, requests: { memory: o.request ?? "64Mi", cpu: "100m" } }, volumeMounts: [{ name: "tmp", mountPath: "/tmp" }, ...(o.mounts ?? [])] }],
   },
@@ -97,7 +99,7 @@ await step("the fetch class reaches public addresses only", async () => {
 
 await step("upstream's task pod starts AutoCraft's worker", async () => {
   await api.createPvc(NS, build.pvcSpec(s, "pods", 77, "t-task"));
-  const spec = build.taskPod({ s, envId: "pods", taskId: 77, name: "t-task", pvc: "t-task", stage: 0, deadlineSec: 60, node: null, lane: "background" }, IMAGE, "no-such-key");
+  const spec = build.taskPod({ s, envId: "pods", taskId: 77, name: "t-task", pvc: "t-task", stage: 0, deadlineSec: 180, node: null, lane: "background" }, IMAGE, "no-such-key");
   spec.metadata.labels["app.kubernetes.io/name"] = "test";
   const p = await outcome(spec);
   const out = await api.podLog(NS, "t-task", "task", 4000);
@@ -135,7 +137,7 @@ await step("AutoCraft itself opens a workspace on a commit, works in it, builds 
   assert(!shell.isError && /the needle is here[^]*\b42\b/.test(shell.text), shell.text);
   await endWorkspace(db, id);
   for (let i = 0; (await api.listPods(NS, specs.workspaceSelector(id))).length || (await api.listPvcs(NS, "app.kubernetes.io/name")).length; i++) {
-    assert(i < 300, "the workspace's pods or volume are left");
+    assert(i < 900, "the workspace's pods or volume are left");
     await sleep(200);
   }
 });
@@ -146,8 +148,8 @@ await step("AutoCraft runs a build task: source, a step that fetches, one that d
   const id = await createTask(db, {
     step: "smoke-test", repo: "example", headSha: sha, requires: { os: "linux", toolchains: ["node-24"] },
     plan: [
-      { name: "fetch", cmd: ["sh", "-c", "curl -sf http://203.0.113.1:8000/ -o /cache/fetched"], network: "fetch", timeoutSec: 60 },
-      { name: "test", cmd: ["sh", "-c", "test -s /cache/fetched && npm test > out.txt && ! curl -s -m 2 http://203.0.113.1:8000/"], network: "none", timeoutSec: 60, artifacts: ["out.txt"] },
+      { name: "fetch", cmd: ["sh", "-c", "curl -sf http://203.0.113.1:8000/ -o /cache/fetched"], network: "fetch", timeoutSec: 180 },
+      { name: "test", cmd: ["sh", "-c", "test -s /cache/fetched && npm test > out.txt && ! curl -s -m 2 http://203.0.113.1:8000/"], network: "none", timeoutSec: 180, artifacts: ["out.txt"] },
     ],
   });
   for (let i = 0; ; i++) {
@@ -159,7 +161,7 @@ await step("AutoCraft runs a build task: source, a step that fetches, one that d
       assert.match(JSON.stringify(t), /out\.txt/, told);
       return;
     }
-    if (i > 80) throw new Error(`the task did not end: ${JSON.stringify(t).slice(0, 1400)}`);
+    if (i > 600) throw new Error(`the task did not end: ${JSON.stringify(t).slice(0, 1400)}`);
     await sleep(500);
   }
 });
@@ -265,7 +267,8 @@ await step("ends: exit code, termination message, memory, time and disk", async 
     outcome(one("t-exit", "echo why > /dev/termination-log; echo said; exit 3")),
     outcome(one("t-oom", "node -e 'const a=[];for(;;)a.push(Buffer.alloc(1<<24,1))'")),
     outcome(one("t-late", "sleep 60", { deadline: 2 })),
-    outcome(one("t-disk", "head -c 200M /dev/zero > /tmp/x; sleep 80", { deadline: 90 }), 80_000),
+    // More memory than it writes: on a slow disk what is not written yet counts as its memory.
+    outcome(one("t-disk", "head -c 200M /dev/zero > /tmp/x; sleep 80", { deadline: 90, memory: "384Mi" }), 80_000),
   ]);
   assert.equal(exit.status.phase, "Failed");
   assert.deepEqual([exit.status.containerStatuses[0].state.terminated.exitCode, exit.status.containerStatuses[0].state.terminated.message], [3, "why\n"]);
@@ -327,7 +330,7 @@ await step("all of it goes", async () => {
   await api.deletePvc(NS, W);
   await until("ws-1-b", (p) => !p);
   for (let i = 0; (await api.listPods(NS, "app.kubernetes.io/name")).length || (await api.listPvcs(NS, "app.kubernetes.io/name")).length; i++) {
-    assert(i < 100, "pods or volumes are left");
+    assert(i < 600, "pods or volumes are left");
     await sleep(100);
   }
   await api.deletePod(NS, "ws-1-b"); // gone counts as deleted
