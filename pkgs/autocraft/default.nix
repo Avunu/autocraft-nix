@@ -4,10 +4,9 @@
 # a production-only node_modules.
 #
 # Every tarball is a fixed-output fetch whose hash the lock already records (nix-devops's
-# pnpm plan, which is pnpm2nix's lockfile.nix), added to one pnpm store in the build
-# directory, and installed offline with --ignore-scripts. Two packages ship prebuilt
-# native code: onnxruntime-node (the CPU runtime of the local embeddings) and sharp with
-# its libvips. They run as shipped: each finds its own libraries through an $ORIGIN
+# pnpm plan, which is pnpm2nix's lockfile.nix), installed by its pnpm installer with
+# --ignore-scripts. Two packages ship prebuilt native code: onnxruntime-node (the CPU
+# runtime of the local embeddings) and sharp with its libvips. They run as shipped: each finds its own libraries through an $ORIGIN
 # rpath, and libc, libstdc++ and libgcc_s are the ones node itself has already loaded.
 # patchelf is not used on them: rewriting the prebuilt libvips made sharp segfault.
 {
@@ -31,7 +30,6 @@
   sqlite,
   util-linux,
   zstd,
-  writeText,
   nodeLib,
   pnpm2nix,
   pkgs,
@@ -59,13 +57,18 @@ let
   serverPlan = planOf (upstream + "/pnpm-lock.yaml");
   webPlan = planOf (upstream + "/web/pnpm-lock.yaml");
 
-  tarballs = writeText "autocraft-tarballs" (
-    lib.concatMapStringsSep "\n" toString (
-      lib.unique (serverPlan.dependencyTarballs ++ webPlan.dependencyTarballs)
-    )
-  );
-  serverLock = writeText "pnpm-lock.yaml" (builtins.toJSON serverPlan.patchedLockfile);
-  webLock = writeText "pnpm-lock.yaml" (builtins.toJSON webPlan.patchedLockfile);
+  installerOf =
+    name: plan:
+    nodeLib.pnpmLock.installer {
+      inherit
+        pkgs
+        nodejs
+        plan
+        name
+        ;
+    };
+  installServer = installerOf "autocraft" serverPlan;
+  installWeb = installerOf "autocraft-web" webPlan;
 
   # What the server runs as child processes: the GitHub CLI and git for sync and every
   # GitHub call, bubblewrap for the sandboxed local calls, sqlite3 and the coreutils
@@ -127,14 +130,11 @@ stdenv.mkDerivation {
     export HOME="$NIX_BUILD_TOP/home"
     mkdir -p "$HOME"
 
-    pnpm store add --silent $(cat ${tarballs})
-
     # The dashboard bundle (the image's web stage). Its build reads ../src and ../docs
     # (shared API types, the About page), so the root sources must be in place.
     (
       cd web
-      cp ${webLock} pnpm-lock.yaml
-      pnpm install --frozen-lockfile --offline --force --ignore-scripts
+      ${installWeb} --force --ignore-scripts
       pnpm exec vite build --outDir dist --emptyOutDir
       node ../scripts/web-branding.ts dist
       test -f dist/index.html
@@ -142,8 +142,7 @@ stdenv.mkDerivation {
     )
 
     # The server's production dependencies (the image's deps stage).
-    cp ${serverLock} pnpm-lock.yaml
-    pnpm install --frozen-lockfile --prod --offline --force --ignore-scripts
+    ${installServer} --prod --force --ignore-scripts
 
     # pnpm writes each tarball's store path into these files, which would pull every
     # tarball into the closure. Nothing at runtime reads them.
