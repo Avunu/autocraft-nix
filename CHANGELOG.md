@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/Avunu/autocraft-nix/compare/v1.1.0...v1.2.0) (2026-12-28)
+
+
+### Features
+
+* **server:** run reviews, fixes and builds without Kubernetes ([#13](https://github.com/Avunu/autocraft-nix/issues/13)) ([32c6d2e](https://github.com/Avunu/autocraft-nix/commit/32c6d2ecdeb9960832d72dc1f289e8f2e7aa6f66))
+
 ## [1.1.0](https://github.com/Avunu/autocraft-nix/compare/v1.0.0...v1.1.0) (2026-12-26)
 
 
