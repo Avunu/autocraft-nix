@@ -83,6 +83,9 @@ checks.nixosTest (if nested then "pods-nested" else "pods") {
     containers = pkgs.lib.optionalAttrs nested {
       app = {
         autoStart = true;
+        # NixOS gives a container one minute. AutoCraft's setup alone can take that long on
+        # a busy CI runner, and the container is then killed and started again, for ever.
+        timeoutStartSec = "14min";
         privateNetwork = true;
         enableTun = true;
         hostAddress = "10.99.0.1";
