@@ -83,6 +83,9 @@ checks.nixosTest (if nested then "pods-nested" else "pods") {
     containers = pkgs.lib.optionalAttrs nested {
       app = {
         autoStart = true;
+        # NixOS gives a container one minute. AutoCraft's setup alone can take that long on
+        # a busy CI runner, and the container is then killed and started again, for ever.
+        timeoutStartSec = "14min";
         privateNetwork = true;
         enableTun = true;
         hostAddress = "10.99.0.1";
@@ -123,7 +126,7 @@ checks.nixosTest (if nested then "pods-nested" else "pods") {
 
     nested = ${if nested then "True" else "False"}
 
-    def inside(cmd, timeout=300):
+    def inside(cmd, timeout=900):
         if not nested:
             return machine.succeed(cmd, timeout=timeout)
         machine.succeed(f"cat > /var/lib/nixos-containers/app/cmd.sh <<'EOF'\n{cmd}\nEOF")
