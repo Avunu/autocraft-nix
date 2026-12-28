@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/Avunu/autocraft-nix/compare/v1.2.0...v1.3.0) (2026-12-28)
+
+
+### Features
+
+* **server:** choose the model of the reviews ([#16](https://github.com/Avunu/autocraft-nix/issues/16)) ([9089532](https://github.com/Avunu/autocraft-nix/commit/90895321b1192d2d791ef102f7082ffe4dae37f6))
+
+
+### Bug Fixes
+
+* **server:** a mistyped review_variant keeps the chosen review model ([#17](https://github.com/Avunu/autocraft-nix/issues/17)) ([333b9b1](https://github.com/Avunu/autocraft-nix/commit/333b9b1461fca15295a0cd97d0b7485c54da4b7c))
+* **server:** build with pnpm 11.29 ([#21](https://github.com/Avunu/autocraft-nix/issues/21)) ([9a848a8](https://github.com/Avunu/autocraft-nix/commit/9a848a894278dc3cc6e2d1a0e93ae01d68451646))
+
 ## [1.2.0](https://github.com/Avunu/autocraft-nix/compare/v1.1.0...v1.2.0) (2026-12-28)
 
 
