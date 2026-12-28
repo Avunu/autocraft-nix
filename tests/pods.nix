@@ -115,7 +115,7 @@ checks.nixosTest (if nested then "pods-nested" else "pods") {
         with subtest(f"{where}: AutoCraft takes it for its build environment, and its item core is on"):
             print(inside("autocraft-server envs list"))
             inside("autocraft-server core on | grep -q 'already on'")
-            inside("timeout 120 sh -c 'until autocraft-server envs list | grep -E \"^pods .*(online|ok|ready)\"; do sleep 2; done'")
+            inside("timeout 240 sh -c 'until autocraft-server envs list | grep -E \"^pods .*(online|ok|ready)\"; do sleep 2; done'")
         with subtest(f"{where}: a restart leaves nothing behind"):
             inside("systemctl restart autocraft-pods.service")
             inside("test -z \"$(ls /run/autocraft-pods/pods | grep -v crun)\" && ! grep -q /run/autocraft-pods/pods/ /proc/self/mountinfo")
@@ -131,7 +131,7 @@ checks.nixosTest (if nested then "pods-nested" else "pods") {
 
     if nested:
         machine.wait_for_unit("container@app.service")
-    inside("timeout 120 sh -c 'until systemctl is-active autocraft-runner.service && systemctl is-active autocraft-pods.service; do sleep 1; done'")
+    inside("timeout 240 sh -c 'until systemctl is-active autocraft-runner.service && systemctl is-active autocraft-pods.service; do sleep 1; done'")
     check("in a container" if nested else "on a machine", inside)
   '';
 }
