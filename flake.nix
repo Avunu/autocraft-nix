@@ -158,6 +158,7 @@
                   zizmor --offline --config .github/zizmor.yml .github/workflows
                 '';
             jev = import ./tests/jev.nix { inherit checks pkgs self; };
+            review-model = import ./tests/review-model.nix { inherit checks pkgs self; };
             pods = import ./tests/pods.nix { inherit checks pkgs self; };
             pods-nested = import ./tests/pods.nix {
               inherit checks pkgs self;

@@ -383,9 +383,12 @@ in
       type = types.attrsOf types.str;
       default = { };
       example = {
-        AUTOCRAFT_REVIEW_BOTS = "coderabbitai";
+        AUTOCRAFT_REVIEW_MODEL = "haiku";
       };
-      description = "More environment for every process (upstream docs/operations.md lists them). No secrets: it is in the store.";
+      description = ''
+        More environment for every process (upstream docs/operations.md lists them, and
+        patches/README.md what this flake adds). No secrets: it is in the store.
+      '';
     };
 
     extraSetup = mkOption {
@@ -426,6 +429,15 @@ in
         # Upstream uses Workers AI for every call when it is configured.
         assertion = !(useJev && cfg.environment ? AUTOCRAFT_JEV_CLOUDFLARE_ACCOUNT);
         message = "services.autocraft: set jev.apiKeyFile or AUTOCRAFT_JEV_CLOUDFLARE_ACCOUNT, not both; with both the TypeSafe key is never used.";
+      }
+      {
+        # The server takes any other value as Opus.
+        assertion = lib.elem (cfg.environment.AUTOCRAFT_REVIEW_MODEL or "opus") [
+          "opus"
+          "sonnet"
+          "haiku"
+        ];
+        message = "services.autocraft: AUTOCRAFT_REVIEW_MODEL is opus, sonnet or haiku.";
       }
       {
         # Upstream: Fix red main merges its PRs as approved by whoever switched it on, so
