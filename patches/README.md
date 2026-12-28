@@ -18,6 +18,7 @@ file in this directory is applied to the pinned AutoCraft source, and each in
 | Patch | Variable | Purpose |
 | --- | --- | --- |
 | `0001-linux-sandbox-system-root.patch` | `AUTOCRAFT_RUNNER_BWRAP`, `AUTOCRAFT_RUNNER_SANDBOX_USR`, `AUTOCRAFT_RUNNER_SANDBOX_BINDS` | The Task Runner's bubblewrap sandbox mounts the host's `/usr` and runs `/usr/bin/bwrap`; NixOS has neither. The variables name a `/usr`, extra read-only mounts (`/nix/store`) and bubblewrap, each defaulting to upstream's. |
+| `0002-review-model.patch` | `AUTOCRAFT_REVIEW_MODEL` | Every review runs on Opus; a setting in the database changes only the full review of a pull request. The variable (`opus`, `sonnet` or `haiku`) is the model of all reviews: full, follow-up, issue, before and after the merge, and of AutoCraft's own fixes. Unset, upstream's. |
 
 ### `craft-repo-status/`
 
