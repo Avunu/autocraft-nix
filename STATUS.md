@@ -38,6 +38,7 @@ What has been verified, and what is open.
 
 ## Open
 
+- [ ] `upstream-update.yml` on GitHub: its first run opens the pull request. The command and the script are tested against fakes, and the command against the real upstream.
 - [ ] `runner serve` and `periodic` against real GitHub. They need the App.
 - [ ] `jev` against TypeSafe's real API. `checks.jev` uses a stand-in that follows the published schema of their SDK.
 - [ ] A review of a real pull request in a pod, with a real model.

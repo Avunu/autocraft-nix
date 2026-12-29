@@ -1,0 +1,51 @@
+name: upstream-update
+
+# Moves each pinned upstream to the newest commit on its main that passed upstream's own checks,
+# by `autocraft-update`, and keeps one pull request per upstream (update/autocraft,
+# update/craft-repo-status-app) at it for a person to merge: the server changes its database
+# schema as it starts, and upstream has no releases to say what a commit is fit for. Nothing
+# merges it by itself.
+#
+# Once a day: AutoCraft's main takes dozens of commits a day, and each move runs the VM tests.
+#
+# What the update cannot do alone is on the pull request, not in a failed run here: a carried
+# patch that no longer applies makes it a draft that says which, and check.yml comments the
+# checks that fail.
+
+on:
+  schedule:
+    - cron: "20 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: upstream-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ fromJSON('["self-hosted","nixos"]') }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        input: [autocraft, craft-repo-status-app]
+    permissions:
+      contents: write # the branch
+      pull-requests: write # the pull request
+      actions: write # gh workflow run: a GITHUB_TOKEN push starts no checks
+    steps:
+      - uses: Avunu/nix-devops/.github/actions/clear-runner@208acf4fa41b777d737ecbf7960767fb1f272feb # v1.23.0
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the script tells the branch's commits from main's
+          persist-credentials: true # zizmor: ignore[artipacked] the script pushes
+
+      - name: Update the pin and its pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT: ${{ matrix.input }}
+        run: .github/scripts/upstream-update.sh "$INPUT"

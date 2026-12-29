@@ -3,7 +3,7 @@ title: Releases
 description: How autocraft-nix is versioned and released, how a host follows a release, and the repository settings the automation needs.
 order: 4
 tags: [reference, releases, ci]
-updated: 2026-12-22
+updated: 2026-12-28
 ---
 
 autocraft-nix is released with [release-please](https://github.com/googleapis/release-please). Its version is its own, not AutoCraft's: the commits pinned in `flake.nix` record what a version packages.
@@ -25,6 +25,20 @@ The first release is `1.0.0`. The manifest starts at `0.0.0`, so put a `Release-
 GitHub holds the workflow runs of a pull request that `GITHUB_TOKEN` opened or updated, as the release pull request is. Before merging, select **Approve workflows to run** on it. A later push to the pull request holds its runs again.
 
 The `check` and `pr-policy` runs that `release.yml` dispatches do not count towards the pull request's required checks, so it stays blocked until the approved runs pass.
+
+## The upstream pins
+
+Neither upstream publishes releases. `upstream-update.yml` runs [`autocraft-update`](layout.md#move-an-upstream) once a day, and keeps one pull request for each upstream at the newest commit of its `main` that passed upstream's own checks: `update/autocraft` and `update/craft-repo-status-app`. A newer commit updates the same pull request. A person merges it, because the server changes its database schema as it starts.
+
+GitHub holds this pull request's runs too, so approve them before merging, as for a release. The runs the workflow dispatches only show early what fails.
+
+| On the pull request | What to do |
+| --- | --- |
+| Ready, checks pass | Read the files listed under "To read", if any, then merge. |
+| Draft, with a "To do" list | A carried patch no longer applies. Rebase it ([`patches/README.md`](https://github.com/Avunu/autocraft-nix/blob/main/patches/README.md)), push it to the branch, and mark the pull request ready. |
+| `pods` or `pods-nested` fails | Upstream needs more of the Kubernetes API, or changed its pod specs. Fix `pkgs/autocraft-pods` and push it to the branch. |
+
+Commits a person pushes to the branch are kept, and later updates go on top of them. Closing the pull request skips that commit, not the ones after it.
 
 ## Following a release
 
