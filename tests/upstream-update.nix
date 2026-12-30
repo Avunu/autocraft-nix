@@ -178,4 +178,16 @@ checks.script "upstream-update"
     run FAKE_PIN="$(pin 8)" FAKE_CHANGED="$(printf 'deploy/%0500d ' $(seq 1 200))" || failed "long changed list: the run failed"
     pr 'length == 3 and (.[0].body | contains("To read"))' "long changed list: no pull request"
 
+    # No pull request, though the branch names this update (the last run ended before it opened one), and main moved on:
+    # it is made again from main, not opened as it is.
+    git -C origin.git update-ref -d refs/heads/$branch
+    echo '[]' >"$PRS"
+    if run FAKE_PIN="$(pin 8)" FAKE_CREATE_FAILS=1; then failed "no pull request: a failing gh must fail the run"; fi
+    git -C work switch -q main && echo w >work/other && commit "chore: moved on again"
+    before=$(tip)
+    run FAKE_PIN="$(pin 8)" || failed "no pull request, main moved: the run failed"
+    [ "$(tip)" != "$before" ] || failed "no pull request, main moved: the branch was not made again"
+    [ "$(ahead)" = 1 ] && git -C origin.git merge-base --is-ancestor main $branch || failed "no pull request, main moved: not made from main"
+    pr 'length == 1 and (.[0].body | contains("commit/0000000000000000000000000000000000000008"))' "no pull request, main moved: wrong pull request"
+
   ''

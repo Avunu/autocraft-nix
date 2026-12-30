@@ -64,21 +64,21 @@ main() {
   title="fix(deps): move the upstream pin to $name"
 
   number=$(pr_of '.[0].number // empty')
+  at_tip=false
+  if [ -z "$theirs" ] && [ -n "$tip" ]; then at_tip=$(tip_has_pr all); fi
+  # Only the whole tree says the tip is this update on the current main: a moved main makes it differ. So an open pull
+  # request, and a branch a run left without one, are both made again on top of main.
   same=false
-  if [ -z "$theirs" ] && [ -n "$tip" ]; then
-    if [ -n "$number" ]; then
-      # An open pull request is made again on top of a moved main, so only the whole tree says it is the same.
-      if git diff --cached --quiet "$tip"; then same=true; fi
-    elif git grep -q -F "$to" "$tip"; then
-      # Without one, main's other changes must not make the update look new: the tip naming that commit is enough
-      # (autocraft-update writes the whole commit into flake.nix).
-      same=true
-    fi
+  if [ -z "$theirs" ] && [ -n "$tip" ] && git diff --cached --quiet "$tip"; then same=true; fi
+  # Closed without one open, for this commit: an answer, which main moving on does not undo.
+  closed=false
+  if [ -z "$theirs" ] && [ -n "$tip" ] && [ -z "$number" ] && [ "$at_tip" = true ] && git grep -q -F "$to" "$tip"; then
+    closed=true
   fi
-  if [ "$same" = true ]; then
-    # The same update as last time. Without an open pull request, either someone closed it, which
-    # is an answer, or the last run ended before it could open one.
-    if [ -n "$number" ] || [ "$(tip_has_pr all)" = true ]; then
+  if [ "$same" = true ] || [ "$closed" = true ]; then
+    # Nothing to commit: an open pull request is it already, and a closed one is not opened again. Without either, the
+    # last run ended before it could open one, so it is made now.
+    if [ -n "$number" ] || [ "$at_tip" = true ]; then
       echo "$branch is already at $name"
       exit 0
     fi
