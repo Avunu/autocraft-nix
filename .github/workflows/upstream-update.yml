@@ -6,7 +6,9 @@ name: upstream-update
 # schema as it starts, and upstream has no releases to say what a commit is fit for. Nothing
 # merges it by itself.
 #
-# Once a day: AutoCraft's main takes dozens of commits a day, and each move runs the VM tests.
+# Once a day. Each new pin runs the VM tests. While its pull request is open, each day main has moved
+# runs them again: the pull request is made again on top of main, so it still merges (flake.lock
+# conflicts with main's other inputs are what that avoids).
 #
 # What the update cannot do alone is on the pull request, not in a failed run here: a carried
 # patch that no longer applies makes it a draft that says which, and check.yml comments the

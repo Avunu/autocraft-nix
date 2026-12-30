@@ -64,7 +64,18 @@ main() {
   title="fix(deps): move the upstream pin to $name"
 
   number=$(pr_of '.[0].number // empty')
-  if [ -z "$theirs" ] && [ -n "$tip" ] && git diff --cached --quiet "$tip"; then
+  same=false
+  if [ -z "$theirs" ] && [ -n "$tip" ]; then
+    if [ -n "$number" ]; then
+      # An open pull request is made again on top of a moved main, so only the whole tree says it is the same.
+      if git diff --cached --quiet "$tip"; then same=true; fi
+    elif git grep -q -F "$to" "$tip"; then
+      # Without one, main's other changes must not make the update look new: the tip naming that commit is enough
+      # (autocraft-update writes the whole commit into flake.nix).
+      same=true
+    fi
+  fi
+  if [ "$same" = true ]; then
     # The same update as last time. Without an open pull request, either someone closed it, which
     # is an answer, or the last run ended before it could open one.
     if [ -n "$number" ] || [ "$(tip_has_pr all)" = true ]; then
@@ -106,7 +117,7 @@ main() {
       echo "The modules, the pods and the docs repeat parts of these files by hand, and these changed:"
       echo
       echo '~~~text'
-      jq -r '.changed[]' "$report" | head -c 10000
+      head -c 10000 <<<"$(jq -r '.changed[]' "$report")"
       echo '~~~'
       echo
       echo "In a clone of upstream: \`git diff ${from:0:12} ${to:0:12} -- $(jq -r .follow "$report")\`"

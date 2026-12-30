@@ -166,4 +166,16 @@ checks.script "upstream-update"
     run FAKE_PIN="$(pin 7)"
     pr 'map(.state) == ["open", "closed"]' "closed: the next commit opens none"
 
+    # Closed, and main has moved on since: the same update still opens none.
+    jq --arg h "$(tip)" 'map(.state = "closed" | .headRefOid = $h)' "$PRS" >p && mv p "$PRS"
+    git -C work switch -q main && echo z >work/other && commit "chore: moved on"
+    before=$(tip)
+    run FAKE_PIN="$(pin 7)" || failed "closed, main moved: the run failed"
+    [ "$(tip)" = "$before" ] || failed "closed, main moved: the branch moved"
+    pr 'map(.state) == ["closed", "closed"]' "closed, main moved: opened again"
+
+    # A changed list longer than the 64 KiB pipe buffer still opens the pull request.
+    run FAKE_PIN="$(pin 8)" FAKE_CHANGED="$(printf 'deploy/%0500d ' $(seq 1 200))" || failed "long changed list: the run failed"
+    pr 'length == 3 and (.[0].body | contains("To read"))' "long changed list: no pull request"
+
   ''
