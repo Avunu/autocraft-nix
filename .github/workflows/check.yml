@@ -64,7 +64,7 @@ jobs:
         run: nix flake check -L 2>&1 | tee "$RUNNER_TEMP/nix.log"
 
       - if: failure()
-        uses: Avunu/nix-devops/.github/actions/nix-failures@dd62474cbbc6c38f528fbd97975226d65bf7ea52 # v1.18.0
+        uses: Avunu/nix-devops/.github/actions/nix-failures@6be5b9f8acf77ab847f428da560379084d118f1c # v1.21.0
         with:
           log: ${{ runner.temp }}/nix.log
           title: flake
@@ -90,6 +90,6 @@ jobs:
     permissions:
       pull-requests: write # the comment
     steps:
-      - uses: Avunu/nix-devops/.github/actions/check-report@dd62474cbbc6c38f528fbd97975226d65bf7ea52 # v1.18.0
+      - uses: Avunu/nix-devops/.github/actions/check-report@6be5b9f8acf77ab847f428da560379084d118f1c # v1.21.0
         with:
           needs: ${{ toJSON(needs) }}
