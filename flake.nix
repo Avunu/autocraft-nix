@@ -112,6 +112,7 @@
               upstream = inputs.autocraft;
               inherit carriedPatches;
             };
+            autocraft-update = pkgs.callPackage ./pkgs/autocraft-update { };
             craft-repo-status = pkgs.callPackage ./pkgs/craft-repo-status {
               upstream = inputs.craft-repo-status-app;
               carriedPatches = import ./lib/patches.nix pkgs.lib ./patches/craft-repo-status;
@@ -167,6 +168,8 @@
             server = import ./tests/server.nix { inherit checks pkgs self; };
             task-runner = import ./tests/task-runner.nix { inherit checks pkgs self; };
             repo-status = import ./tests/repo-status.nix { inherit checks pkgs self; };
+            autocraft-update = import ./tests/autocraft-update.nix { inherit checks pkgs self; };
+            upstream-update = import ./tests/upstream-update.nix { inherit checks pkgs; };
           }
           # ci-pins, dependabot and check-names. env-vars does not apply: the
           # AUTOCRAFT_* variables are upstream's names.

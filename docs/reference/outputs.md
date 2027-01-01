@@ -3,7 +3,7 @@ title: Flake outputs
 description: The modules, packages and checks the autocraft-nix flake exports, and how its packages are built.
 order: 2
 tags: [reference, flake, packages]
-updated: 2026-12-26
+updated: 2026-12-28
 ---
 
 Everything is built for `x86_64-linux`.
@@ -26,6 +26,7 @@ Each sets its package option to this flake's build.
 | `packages.<system>.autocraft-jev` | `jev` |
 | `packages.<system>.autocraft-pods` | `autocraft-pods` |
 | `packages.<system>.autocraft-task-runner` | `autocraft` |
+| `packages.<system>.autocraft-update` | `autocraft-update`, which [moves an upstream](layout.md#move-an-upstream) |
 | `packages.<system>.craft-repo-status` | `craft-fetch`, `pr-fetch`, and the page under `share/craft-repo-status/ui` |
 
 The other outputs are `checks`, `devShells.default` and `formatter`; see [Repository layout](layout.md).

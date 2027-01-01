@@ -12,7 +12,8 @@ version: 2
 # `chore(deps)` for what only this repository's CI or hooks run, which releases nothing.
 #
 # The upstream inputs (autocraft, craft-repo-status-app) are pinned by commit in flake.nix and
-# are not Dependabot's to move: the carried patches and the packaging follow each one.
+# are not Dependabot's to move: the carried patches and the packaging follow each one, and
+# upstream-update.yml keeps a pull request for each.
 updates:
   # Flake inputs: nixpkgs, flake-parts, nix-devops and pnpm2nix. They build what hosts run.
   - package-ecosystem: nix
